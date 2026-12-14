@@ -38,3 +38,9 @@ dist/
 # 系统
 .DS_Store
 Thumbs.db
+
+# 本地验证产物（诊断 JSON / 构建日志 / 截图）
+artifacts/
+
+# 生成出来的测试素材（用 tools/make_fixtures.py 重新生成）
+test/fixtures/

@@ -44,31 +44,47 @@ class PrepareResult {
   final bool fromCache;
 
   Map<String, dynamic> toMap() => <String, dynamic>{
-        'videoPath': videoPath,
-        'title': title,
-        'entryNames': entryNames,
-        'videoBytes': videoBytes,
-        'previewPath': previewPath,
-        'fromCache': fromCache,
-        'type': metadata.type,
-        'file': metadata.file,
-        'description': metadata.description,
-      };
+    'videoPath': videoPath,
+    'title': title,
+    'entryNames': entryNames,
+    'videoBytes': videoBytes,
+    'previewPath': previewPath,
+    'fromCache': fromCache,
+    'type': metadata.type,
+    'file': metadata.file,
+    'description': metadata.description,
+  };
 
   static PrepareResult fromMap(Map<String, dynamic> map) => PrepareResult(
-        videoPath: map['videoPath'] as String,
-        title: map['title'] as String,
-        entryNames: (map['entryNames'] as List<dynamic>).cast<String>(),
-        videoBytes: (map['videoBytes'] as num).toInt(),
-        previewPath: map['previewPath'] as String?,
-        fromCache: map['fromCache'] as bool? ?? false,
-        metadata: MpkgMetadata(
-          title: map['title'] as String?,
-          type: map['type'] as String?,
-          file: map['file'] as String?,
-          description: map['description'] as String?,
-        ),
-      );
+    videoPath: map['videoPath'] as String,
+    title: map['title'] as String,
+    entryNames: (map['entryNames'] as List<dynamic>).cast<String>(),
+    videoBytes: (map['videoBytes'] as num).toInt(),
+    previewPath: map['previewPath'] as String?,
+    fromCache: map['fromCache'] as bool? ?? false,
+    metadata: MpkgMetadata(
+      title: map['title'] as String?,
+      type: map['type'] as String?,
+      file: map['file'] as String?,
+      description: map['description'] as String?,
+    ),
+  );
+}
+
+/// 缓存占用统计（设置页展示用）。
+class CacheStats {
+  const CacheStats({
+    required this.bytes,
+    required this.packages,
+    required this.limitBytes,
+  });
+
+  final int bytes;
+  final int packages;
+  final int limitBytes;
+
+  double get fraction =>
+      limitBytes <= 0 ? 0 : (bytes / limitBytes).clamp(0.0, 1.0);
 }
 
 /// mpkg 解包与缓存管理。
@@ -76,7 +92,8 @@ class PrepareResult {
 /// 设计要点：
 /// * 解包在独立 isolate 内执行，UI 线程只接收进度，4K 大文件也不会掉帧；
 /// * 缓存键 = 文件名 + 大小 + 修改时间，命中后直接播放，二次打开零解包；
-/// * 分块拷贝（4 MiB），全程不把封包或视频读进内存。
+/// * 分块拷贝（4 MiB），全程不把封包或视频读进内存；
+/// * 同一个封包的三件产物（mp4 / 封面 / 元数据）共用前缀，LRU 按前缀整组淘汰。
 class MpkgCache {
   MpkgCache({required this.root, this.maxCacheBytes = 2 * 1024 * 1024 * 1024});
 
@@ -112,22 +129,19 @@ class MpkgCache {
         meta: meta,
         fallbackTitle: p.basenameWithoutExtension(mpkg.path),
       );
-      // 命中缓存也要刷新访问时间，供 LRU 使用。
-      await video.setLastModified(DateTime.now());
+      await _touch(<File>[video, preview, meta]);
+      onProgress?.call(1);
       return cached;
     }
 
-    final Map<String, dynamic> result = await _runIsolate(
-      <String, dynamic>{
-        'op': 'prepare',
-        'mpkgPath': mpkg.path,
-        'videoPath': video.path,
-        'previewPath': preview.path,
-        'metaPath': meta.path,
-        'fallbackTitle': p.basenameWithoutExtension(mpkg.path),
-      },
-      onProgress: onProgress,
-    );
+    final Map<String, dynamic> result = await _runIsolate(<String, dynamic>{
+      'op': 'prepare',
+      'mpkgPath': mpkg.path,
+      'videoPath': video.path,
+      'previewPath': preview.path,
+      'metaPath': meta.path,
+      'fallbackTitle': p.basenameWithoutExtension(mpkg.path),
+    }, onProgress: onProgress);
 
     return PrepareResult.fromMap(result);
   }
@@ -138,14 +152,11 @@ class MpkgCache {
     String outputPath, {
     void Function(double progress)? onProgress,
   }) async {
-    final Map<String, dynamic> result = await _runIsolate(
-      <String, dynamic>{
-        'op': 'exportVideo',
-        'mpkgPath': mpkg.path,
-        'outputPath': outputPath,
-      },
-      onProgress: onProgress,
-    );
+    final Map<String, dynamic> result = await _runIsolate(<String, dynamic>{
+      'op': 'exportVideo',
+      'mpkgPath': mpkg.path,
+      'outputPath': outputPath,
+    }, onProgress: onProgress);
     return result['videoPath'] as String;
   }
 
@@ -156,62 +167,129 @@ class MpkgCache {
     void Function(double progress)? onProgress,
   }) async {
     await outputDir.create(recursive: true);
-    final Map<String, dynamic> result = await _runIsolate(
-      <String, dynamic>{
-        'op': 'exportAll',
-        'mpkgPath': mpkg.path,
-        'outputDir': outputDir.path,
-      },
-      onProgress: onProgress,
-    );
+    final Map<String, dynamic> result = await _runIsolate(<String, dynamic>{
+      'op': 'exportAll',
+      'mpkgPath': mpkg.path,
+      'outputDir': outputDir.path,
+    }, onProgress: onProgress);
     return (result['count'] as num).toInt();
   }
 
-  /// 缓存清理：超过 [maxCacheBytes] 时按最后访问时间淘汰。
+  /// 当前缓存占用。
+  Future<CacheStats> stats() async {
+    if (!await root.exists()) {
+      return CacheStats(bytes: 0, packages: 0, limitBytes: maxCacheBytes);
+    }
+    int bytes = 0;
+    final Set<String> keys = <String>{};
+    await for (final FileSystemEntity entity in root.list()) {
+      if (entity is! File) {
+        continue;
+      }
+      bytes += await entity.length();
+      keys.add(_groupKeyOf(entity.path));
+    }
+    return CacheStats(
+      bytes: bytes,
+      packages: keys.length,
+      limitBytes: maxCacheBytes,
+    );
+  }
+
+  /// 缓存清理：超过 [maxCacheBytes] 时按最后访问时间整组淘汰（mp4+封面+json）。
   Future<int> enforceLimit() async {
     if (!await root.exists()) {
       return 0;
     }
-    final List<File> files = await root
-        .list()
-        .where((FileSystemEntity e) => e is File)
-        .cast<File>()
-        .toList();
-    final List<FileSystemEntity> stats = <FileSystemEntity>[];
+    final Map<String, List<File>> groups = <String, List<File>>{};
+    await for (final FileSystemEntity entity in root.list()) {
+      if (entity is File) {
+        groups.putIfAbsent(_groupKeyOf(entity.path), () => <File>[]).add(entity);
+      }
+    }
+    if (groups.isEmpty) {
+      return 0;
+    }
+
+    final Map<String, int> sizes = <String, int>{};
+    final Map<String, DateTime> accessed = <String, DateTime>{};
     int total = 0;
-    for (final File file in files) {
-      final FileStat stat = await file.stat();
-      total += stat.size;
-      stats.add(file);
+    for (final MapEntry<String, List<File>> group in groups.entries) {
+      int groupBytes = 0;
+      DateTime newest = DateTime.fromMillisecondsSinceEpoch(0);
+      for (final File file in group.value) {
+        final FileStat stat = await file.stat();
+        groupBytes += stat.size;
+        if (stat.modified.isAfter(newest)) {
+          newest = stat.modified;
+        }
+      }
+      sizes[group.key] = groupBytes;
+      accessed[group.key] = newest;
+      total += groupBytes;
     }
     if (total <= maxCacheBytes) {
       return 0;
     }
 
-    final List<File> sorted = files.toList();
-    final Map<String, DateTime> mtimes = <String, DateTime>{};
-    for (final File file in sorted) {
-      mtimes[file.path] = (await file.stat()).modified;
-    }
-    sorted.sort(
-      (File a, File b) => mtimes[a.path]!.compareTo(mtimes[b.path]!),
-    );
+    final List<String> order = groups.keys.toList()
+      ..sort(
+        (String a, String b) => accessed[a]!.compareTo(accessed[b]!),
+      );
 
     int removed = 0;
-    for (final File file in sorted) {
+    for (final String key in order) {
       if (total <= maxCacheBytes) {
         break;
       }
-      final int size = (await file.stat()).size;
+      for (final File file in groups[key]!) {
+        try {
+          await file.delete();
+          removed++;
+        } catch (_) {
+          // 单个文件删除失败不影响整体清理。
+        }
+      }
+      total -= sizes[key] ?? 0;
+    }
+    return removed;
+  }
+
+  /// 清空整个缓存目录。
+  Future<int> clear() async {
+    if (!await root.exists()) {
+      return 0;
+    }
+    int removed = 0;
+    await for (final FileSystemEntity entity in root.list()) {
       try {
-        await file.delete();
-        total -= size;
+        await entity.delete(recursive: true);
         removed++;
       } catch (_) {
-        // 单个文件删除失败不影响整体清理。
+        // 忽略占用中的文件。
       }
     }
     return removed;
+  }
+
+  /// 同一封包产物共用的前缀（`名字_hash`）。
+  String _groupKeyOf(String path) {
+    final String base = p.basename(path);
+    final int dot = base.lastIndexOf('.');
+    return dot <= 0 ? base : base.substring(0, dot);
+  }
+
+  Future<void> _touch(List<File> files) async {
+    final DateTime now = DateTime.now();
+    for (final File file in files) {
+      if (await file.exists()) {
+        try {
+          await file.setLastModified(now);
+        } catch (_) {
+          // 修改时间只服务 LRU，失败不影响播放。
+        }
+      }
+    }
   }
 
   Future<bool> _isUsableCache(File video, File meta) async {
@@ -241,8 +319,7 @@ class MpkgCache {
       // 元数据损坏时用最小信息继续播放。
     }
     final List<String> names =
-        ((map['entryNames'] as List<dynamic>?) ?? <dynamic>[])
-            .cast<String>();
+        ((map['entryNames'] as List<dynamic>?) ?? <dynamic>[]).cast<String>();
     return PrepareResult(
       videoPath: video.path,
       title: (map['title'] as String?)?.trim().isNotEmpty == true
@@ -296,7 +373,9 @@ class MpkgCache {
         // Isolate.spawn 的 onError 回传 [error, stackTrace]。
         if (!completer.isCompleted) {
           completer.completeError(
-            MpkgException('解包进程异常：${message.isEmpty ? 'unknown' : message.first}'),
+            MpkgException(
+              '解包进程异常：${message.isEmpty ? 'unknown' : message.first}',
+            ),
           );
         }
         return;
@@ -343,9 +422,9 @@ class MpkgCache {
 void _mpkgWorker(Map<String, dynamic> args) {
   final SendPort port = args['port'] as SendPort;
   void progress(double value) => port.send(<String, dynamic>{
-        'type': 'progress',
-        'value': value.clamp(0.0, 1.0),
-      });
+    'type': 'progress',
+    'value': value.clamp(0.0, 1.0),
+  });
 
   try {
     final String op = args['op'] as String;
@@ -385,11 +464,12 @@ MpkgArchive _openSync(File file) {
   }
   final int probe =
       length < MpkgFormat.directoryReadLimit + MpkgFormat.headerSize
-          ? length
-          : MpkgFormat.headerSize + MpkgFormat.directoryReadLimit;
+      ? length
+      : MpkgFormat.headerSize + MpkgFormat.directoryReadLimit;
   final RandomAccessFile raf = file.openSync();
   final Uint8List head;
   try {
+    raf.setPositionSync(0);
     head = raf.readSync(probe);
   } finally {
     raf.closeSync();
@@ -418,12 +498,17 @@ MpkgArchive _openSync(File file) {
     if (nameLength <= 0 || pos + nameLength + 8 > head.length) {
       throw MpkgException('封包目录被截断（条目 $i 名称越界）');
     }
-    final String name =
-        utf8.decode(head.sublist(pos, pos + nameLength), allowMalformed: true);
+    final String name = utf8.decode(
+      head.sublist(pos, pos + nameLength),
+      allowMalformed: true,
+    ).trim();
     pos += nameLength;
     final int offset = view.getUint32(pos, Endian.little);
     final int size = view.getUint32(pos + 4, Endian.little);
     pos += 8;
+    if (name.isEmpty) {
+      throw MpkgException('封包内存在空文件名条目');
+    }
     entries.add(MpkgEntry(name: name, offset: offset, size: size));
   }
   for (final MpkgEntry entry in entries) {
@@ -466,7 +551,11 @@ Map<String, dynamic> _prepareSync(
       },
     );
   } catch (error) {
-    writer.closeSync();
+    try {
+      writer.closeSync();
+    } catch (_) {
+      // 关闭失败不掩盖真正的解包错误。
+    }
     if (videoOut.existsSync()) {
       videoOut.deleteSync();
     }

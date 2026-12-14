@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'mpkg_format.dart';
@@ -71,9 +72,12 @@ class MpkgArchive {
         if (nameLength <= 0 || pos + nameLength + 8 > head.length) {
           throw MpkgException('封包目录被截断（条目 $i 名称越界）');
         }
-        final String name = String.fromCharCodes(
-          head.sublist(pos, pos + nameLength),
-        ).trim();
+        final String name = utf8
+            .decode(
+              head.sublist(pos, pos + nameLength),
+              allowMalformed: true,
+            )
+            .trim();
         pos += nameLength;
         final int offset = view.getUint32(pos, Endian.little);
         final int size = view.getUint32(pos + 4, Endian.little);

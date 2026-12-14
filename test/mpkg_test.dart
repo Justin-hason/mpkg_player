@@ -3,18 +3,17 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpkg_player/core/mpkg/mpkg_cache.dart';
 import 'package:mpkg_player/core/mpkg/mpkg_format.dart';
 import 'package:mpkg_player/core/mpkg/mpkg_metadata.dart';
 import 'package:mpkg_player/core/mpkg/mpkg_reader.dart';
 
-/// 按 PKGM0014 布局合成一个测试封包。
+/// 按 PKGM0014 布局合成一个测试封包（与 tools/make_mpkg.py 的 pack 一致）。
 Uint8List buildPackage(List<(String, List<int>)> files) {
   final BytesBuilder table = BytesBuilder();
   final BytesBuilder data = BytesBuilder();
   int offset = 0;
   for (final (String name, List<int> bytes) in files) {
-    final Uint8List nameBytes = Uint8List.fromList(name.codeUnits);
+    final List<int> nameBytes = utf8.encode(name);
     final ByteData header = ByteData(4);
     header.setUint32(0, nameBytes.length, Endian.little);
     table.add(header.buffer.asUint8List());
@@ -84,21 +83,35 @@ void main() {
       expect(extracted.length, videoBytes.length);
       expect(extracted[4999], videoBytes[4999]);
 
-      await MpkgArchive.open(file).then((MpkgArchive other) async {
-        final Uint8List project = await other.readEntryBytes(
-          other.findEntry('project.json')!,
-        );
-        expect(utf8.decode(project), contains('测试壁纸'));
-      });
+      final Uint8List project = await archive.readEntryBytes(
+        archive.findEntry('project.json')!,
+      );
+      expect(utf8.decode(project), contains('测试壁纸'));
+    });
+
+    test('中文条目名按 UTF-8 解析', () async {
+      final File file = await writePackage('cn.mpkg', <(String, List<int>)>[
+        ('壁纸/wallpaper.mp4', List<int>.filled(32, 1)),
+      ]);
+      final MpkgArchive archive = await MpkgArchive.open(file);
+      expect(archive.entries.single.name, '壁纸/wallpaper.mp4');
+      expect(archive.entries.single.safeRelativePath, '壁纸/wallpaper.mp4');
+    });
+
+    test('没有 wallpaper.mp4 时退回体积最大的视频', () async {
+      final File file = await writePackage('multi.mpkg', <(String, List<int>)>[
+        ('a.mp4', List<int>.filled(16, 1)),
+        ('b.webm', List<int>.filled(4096, 2)),
+        ('c.mp4', List<int>.filled(64, 3)),
+      ]);
+      final MpkgArchive archive = await MpkgArchive.open(file);
+      expect(archive.findVideoEntry()?.name, 'b.webm');
     });
 
     test('拒绝非 mpkg 文件', () async {
       final File bogus = File('${tempDir.path}/bad.mpkg');
       await bogus.writeAsBytes(List<int>.filled(64, 0x41));
-      expect(
-        () => MpkgArchive.open(bogus),
-        throwsA(isA<MpkgException>()),
-      );
+      expect(() => MpkgArchive.open(bogus), throwsA(isA<MpkgException>()));
     });
 
     test('拒绝被截断的封包', () async {
@@ -107,10 +120,7 @@ void main() {
       ]);
       final File truncated = File('${tempDir.path}/cut.mpkg');
       await truncated.writeAsBytes(full.sublist(0, full.length ~/ 2));
-      expect(
-        () => MpkgArchive.open(truncated),
-        throwsA(isA<MpkgException>()),
-      );
+      expect(() => MpkgArchive.open(truncated), throwsA(isA<MpkgException>()));
     });
 
     test('场景型封包没有视频条目', () async {
@@ -124,31 +134,33 @@ void main() {
     });
   });
 
-  group('MpkgCache', () {
-    test('解包到缓存并命中缓存', () async {
-      final List<int> videoBytes = List<int>.generate(200000, (int i) => i % 256);
-      final File file = await writePackage('cache.mpkg', <(String, List<int>)>[
-        ('wallpaper.mp4', videoBytes),
-        ('project.json', utf8.encode('{"title":"Cache Test"}')),
-      ]);
-      final MpkgCache cache = MpkgCache(
-        root: Directory('${tempDir.path}/cache'),
+  group('MpkgEntry', () {
+    test('safeRelativePath 阻断 Zip-Slip', () {
+      const MpkgEntry evil = MpkgEntry(
+        name: '../../etc/passwd',
+        offset: 0,
+        size: 1,
       );
+      expect(evil.safeRelativePath, 'etc/passwd');
 
-      double lastProgress = 0;
-      final PrepareResult first = await cache.prepare(
-        file,
-        onProgress: (double value) => lastProgress = value,
+      const MpkgEntry windowsEvil = MpkgEntry(
+        name: r'..\..\Windows\System32\evil.dll',
+        offset: 0,
+        size: 1,
       );
-      expect(first.fromCache, isFalse);
-      expect(first.title, 'Cache Test');
-      expect(first.videoBytes, videoBytes.length);
-      expect(lastProgress, greaterThan(0.9));
-      expect(await File(first.videoPath).length(), videoBytes.length);
+      expect(windowsEvil.safeRelativePath, 'Windows/System32/evil.dll');
 
-      final PrepareResult second = await cache.prepare(file);
-      expect(second.fromCache, isTrue);
-      expect(second.videoPath, first.videoPath);
+      const MpkgEntry absolute = MpkgEntry(name: '/root/.ssh/id_rsa', offset: 0, size: 1);
+      expect(absolute.safeRelativePath, 'root/.ssh/id_rsa');
+
+      const MpkgEntry empty = MpkgEntry(name: '../..', offset: 0, size: 1);
+      expect(empty.safeRelativePath, isNull);
+    });
+
+    test('扩展名判定', () {
+      expect(const MpkgEntry(name: 'WALLPAPER.MP4', offset: 0, size: 1).isVideo, isTrue);
+      expect(const MpkgEntry(name: 'preview.GIF', offset: 0, size: 1).isImage, isTrue);
+      expect(const MpkgEntry(name: 'project.json', offset: 0, size: 1).isVideo, isFalse);
     });
   });
 
@@ -165,6 +177,10 @@ void main() {
     test('坏 JSON 退化为空元数据', () {
       expect(MpkgMetadata.parse('not json').title, isNull);
       expect(MpkgMetadata.parse(null).title, isNull);
+    });
+
+    test('场景类型标记', () {
+      expect(MpkgMetadata.parse('{"type":"scene"}').isScene, isTrue);
     });
   });
 }

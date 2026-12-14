@@ -12,11 +12,15 @@ class MpkgPlayerApp extends StatelessWidget {
     required this.store,
     required this.cache,
     required this.settings,
+    this.initialMpkgPath,
   });
 
   final LibraryStore store;
   final MpkgCache cache;
   final AppSettings settings;
+
+  /// 启动时直接打开的封包（双击关联文件 / 命令行参数）。
+  final String? initialMpkgPath;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +52,10 @@ class MpkgPlayerApp extends StatelessWidget {
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: const Color(0xFF191C1F),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
         snackBarTheme: const SnackBarThemeData(
           behavior: SnackBarBehavior.floating,
         ),
@@ -57,7 +65,12 @@ class MpkgPlayerApp extends StatelessWidget {
           thumbColor: scheme.primary,
         ),
       ),
-      home: LibraryPage(store: store, cache: cache, settings: settings),
+      home: LibraryPage(
+        store: store,
+        cache: cache,
+        settings: settings,
+        initialMpkgPath: initialMpkgPath,
+      ),
     );
   }
 }

@@ -19,6 +19,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
+  // GPU 兼容性兜底：某些老显卡/远程桌面/虚拟机上 Impeller(OpenGL ES) 会黑屏或白屏，
+  // 设置环境变量 MPKG_DISABLE_IMPELLER=1 可退回 Skia 渲染。
+  {
+    wchar_t flag[8] = {0};
+    if (::GetEnvironmentVariableW(L"MPKG_DISABLE_IMPELLER", flag, 8) > 0) {
+      project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
+    }
+  }
+
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
@@ -27,7 +36,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"mpkg_player", origin, size)) {
+  if (!window.Create(L"mpkg Player", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
