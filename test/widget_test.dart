@@ -1,12 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpkg_player/app.dart';
-import 'package:mpkg_player/core/library/library_entry.dart';
-import 'package:mpkg_player/core/library/library_store.dart';
-import 'package:mpkg_player/core/mpkg/mpkg_cache.dart';
-import 'package:mpkg_player/core/settings/app_settings.dart';
-import 'package:mpkg_player/core/util/diag.dart';
+import 'package:mpkg_player/main.dart';
+import 'package:mpkg_player/core/library.dart';
+import 'package:mpkg_player/core/cache.dart';
+import 'package:mpkg_player/core/common.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

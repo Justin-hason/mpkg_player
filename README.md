@@ -6,7 +6,7 @@
 ![status](https://img.shields.io/badge/flutter-3.50-02569B)
 ![platform](https://img.shields.io/badge/platform-Android%20%7C%20Windows-3DDC97)
 ![player](https://img.shields.io/badge/engine-media__kit%20(libmpv)-orange)
-![release](https://img.shields.io/badge/release-v1.0.0-3DDC97)
+![release](https://img.shields.io/badge/release-v1.1.0-3DDC97)
 
 ---
 
@@ -16,9 +16,9 @@
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows | `mpkg_player-1.0.0-windows-x64-portable.zip` | **免安装压缩包**：解压即用，双击 `mpkg_player.exe`；整目录一起移动 |
+| Windows | `mpkg_player-1.1.0-windows-x64-portable.zip` | **免安装压缩包**：解压即用，双击 `mpkg_player.exe`；整目录一起移动 |
 | Windows | `mpkg_player.exe` | 单独的可执行文件（需与 zip 里的 DLL / `data` 目录同目录才能运行） |
-| Android | `mpkg_player-1.0.0-android-universal.apk` | 通用 APK，含 `arm64-v8a / armeabi-v7a / x86_64`，minSdk 24 |
+| Android | `mpkg_player-1.1.0-android-universal.apk` | 通用 APK，含 `arm64-v8a / armeabi-v7a / x86_64`，minSdk 24 |
 
 > APK 使用 debug 签名（可直接安装）；正式分发请自行配置 keystore 后重新 `flutter build apk --release`。
 
@@ -102,21 +102,31 @@ data       : 紧跟目录，按 offset 连续存放（offset 相对数据区起�
 
 ```
 lib/
-├─ main.dart                    MediaKit 初始化 + 依赖装配 + 命令行参数
-├─ app.dart                     深色主题 / 路由
+├─ main.dart                  入口 + 依赖装配 + 深色主题 + 命令行参数
 ├─ core/
-│  ├─ mpkg/                     格式常量、目录解析、元数据、缓存（Isolate）
-│  ├─ library/                  媒体库模型与 JSON 持久化
-│  ├─ platform/                 外部"打开 .mpkg"请求通道（Windows 参数 / Android intent）
-│  ├─ settings/                 倍速/音量/硬解偏好
-│  └─ util/                     时间格式化等纯函数
-└─ features/
-   ├─ library/                  媒体库页（拖放、导入、导出、设置）
-   └─ player/                   播放页 + 播放内核封装
+│  ├─ mpkg.dart               PKGM0014 常量 / 条目清洗 / 元数据 / 目录解析 / 分块提取
+│  ├─ cache.dart              Isolate 解包、缓存复用、导出、整组 LRU
+│  ├─ library.dart            媒体库条目 + JSON 持久化（原子写）
+│  └─ common.dart             偏好 / Diag 自检 / 打开请求通道 / 分辨率与时间工具
+├─ player/engine.dart         libmpv 封装（硬解、预读、逐帧、A-B、输出纹理尺寸）
+└─ ui/
+   ├─ library_page.dart       媒体库 + 设置面板
+   └─ player_page.dart        播放页
 docs/DESIGN.md                  需求分析、架构、4K 性能方案、跨平台差异
 tools/                          PKGM0014 打包/解包工具 + 测试素材生成
 scripts/                        文件关联脚本 + Windows 冒烟测试
 ```
+
+## 性能与可靠性
+
+- 单条解析器（同步实现同时服务 Isolate 与异步接口），删掉两份重复逻辑
+- 解包块 8 MiB；进度按 1% 合并上报（4 GB 封包从 1024 条消息降到 ≤100 条）
+- 缓存命中只做：读一次 meta → 校验视频长度 → 刷新一次 mtime → 直接播
+- 媒体库列表排序 O(n log n)（修掉了每个 item 都重新排序的 O(n² log n)）
+- 实测（NVMe，page cache 命中）：冷解包 260 MB 约 232ms → 186ms、33 MB 76ms → 70ms；命中 <1ms
+
+> 解码走 GPU 硬解，解包受磁盘带宽限制，这两处的上限不在 Dart 层——"全链路 10 倍"不成立，
+> 上面是能实测出来的优化。详见 `docs/REFACTOR.md`。
 
 ## 构建
 

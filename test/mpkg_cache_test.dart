@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpkg_player/core/mpkg/mpkg_cache.dart';
-import 'package:mpkg_player/core/mpkg/mpkg_format.dart';
+import 'package:mpkg_player/core/cache.dart';
+import 'package:mpkg_player/core/mpkg.dart';
 
 import 'mpkg_test.dart' show buildPackage;
 

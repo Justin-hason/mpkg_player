@@ -1,10 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpkg_player/core/library/library_entry.dart';
-import 'package:mpkg_player/core/platform/open_channel.dart';
-import 'package:mpkg_player/core/util/resolution.dart';
-import 'package:mpkg_player/core/util/time_format.dart';
+import 'package:mpkg_player/core/library.dart';
+import 'package:mpkg_player/core/common.dart';
 
 void main() {
   group('formatDuration', () {
@@ -135,6 +133,26 @@ void main() {
         stableIdFor('/a/b.mpkg', 10, 100),
         isNot(stableIdFor('/a/b.mpkg', 11, 100)),
       );
+    });
+
+    test('LibraryStore 原子保存后可读回，且不丢进度', () async {
+      final dir = await Directory.systemTemp.createTemp('mpkg_store_');
+      try {
+        final s = LibraryStore(dir);
+        await s.load();
+        await s.upsert(const LibraryEntry(
+          id: 'x', mpkgPath: 'a.mpkg', title: 't', sizeBytes: 10, modifiedMs: 1,
+          videoPath: 'v.mp4', videoBytes: 10,
+        ));
+        await s.updateProgress('x', positionMs: 1234, durationMs: 90000);
+        final s2 = LibraryStore(dir);
+        await s2.load();
+        expect(s2.entries.length, 1);
+        expect(s2.entries.single.lastPositionMs, 1234);
+        expect(s2.entries.single.durationMs, 90000);
+      } finally {
+        await dir.delete(recursive: true);
+      }
     });
   });
 }

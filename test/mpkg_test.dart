@@ -3,9 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpkg_player/core/mpkg/mpkg_format.dart';
-import 'package:mpkg_player/core/mpkg/mpkg_metadata.dart';
-import 'package:mpkg_player/core/mpkg/mpkg_reader.dart';
+import 'package:mpkg_player/core/mpkg.dart';
 
 /// 按 PKGM0014 布局合成一个测试封包（与 tools/make_mpkg.py 的 pack 一致）。
 Uint8List buildPackage(List<(String, List<int>)> files) {
@@ -161,6 +159,12 @@ void main() {
       expect(const MpkgEntry(name: 'WALLPAPER.MP4', offset: 0, size: 1).isVideo, isTrue);
       expect(const MpkgEntry(name: 'preview.GIF', offset: 0, size: 1).isImage, isTrue);
       expect(const MpkgEntry(name: 'project.json', offset: 0, size: 1).isVideo, isFalse);
+    });
+
+    test('safeRelativePath 处理非法字符 / 保留名 / 尾点', () {
+      expect(const MpkgEntry(name: 'CON.txt', offset: 0, size: 1).safeRelativePath, '_CON.txt');
+      expect(const MpkgEntry(name: 'NUL', offset: 0, size: 1).safeRelativePath, '_NUL');
+      expect(const MpkgEntry(name: 'a/b:c/./d... ', offset: 0, size: 1).safeRelativePath, 'a/b_c/d');
     });
   });
 

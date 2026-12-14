@@ -1,7 +1,7 @@
 name: mpkg_player
 description: "Wallpaper Engine .mpkg 封包播放器（Android / Windows）"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.14.3

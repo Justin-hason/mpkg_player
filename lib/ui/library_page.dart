@@ -1,0 +1,392 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_selector/file_selector.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../core/cache.dart';
+import '../core/common.dart';
+import '../core/library.dart';
+import 'player_page.dart';
+
+/// 媒体库：导入/拖放 mpkg、封面列表、导出、设置。
+class LibraryPage extends StatefulWidget {
+  const LibraryPage({super.key, required this.store, required this.cache, required this.settings, this.initialMpkgPath});
+  final LibraryStore store;
+  final MpkgCache cache;
+  final AppSettings settings;
+  final String? initialMpkgPath;
+  @override
+  State<LibraryPage> createState() => _LibraryPageState();
+}
+
+class _LibraryPageState extends State<LibraryPage> {
+  bool _dragging = false, _busy = false;
+  double _progress = 0;
+  String _label = '';
+  StreamSubscription<String>? _openSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _openSub = OpenRequestChannel.onOpen.listen((path) {
+      if (mounted) unawaited(_importAndPlay(File(path)));
+    });
+    final initial = widget.initialMpkgPath;
+    if (initial != null && initial.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_importAndPlay(File(initial)));
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _openSub?.cancel();
+    super.dispose();
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  void _setBusy(bool busy, [String label = '', double progress = 0]) {
+    if (!mounted) return;
+    setState(() {
+      _busy = busy;
+      _label = label;
+      _progress = progress;
+    });
+  }
+
+  Future<void> _pickFiles() async {
+    // Android 的 SAF 不认识 mpkg 扩展名，放开 mime 后自行校验；桌面按扩展名过滤。
+    final group = Platform.isAndroid
+        ? const XTypeGroup(label: 'mpkg 封包', mimeTypes: ['*/*'])
+        : const XTypeGroup(label: 'Wallpaper Engine 封包', extensions: ['mpkg']);
+    for (final f in await openFiles(acceptedTypeGroups: [group])) {
+      await _import(File(f.path));
+    }
+  }
+
+  Future<LibraryEntry?> _import(File file, {bool autoOpen = false}) async {
+    if (_busy) return null;
+    if (!p.basename(file.path).toLowerCase().endsWith('.mpkg')) {
+      _toast('只支持 .mpkg 文件：${p.basename(file.path)}');
+      return null;
+    }
+    if (!await file.exists()) {
+      _toast('文件不存在：${file.path}');
+      return null;
+    }
+    _setBusy(true, '解包 ${p.basename(file.path)}');
+    try {
+      final result = await widget.cache.prepare(file, onProgress: (v) {
+        if (mounted) setState(() => _progress = v);
+      });
+      if (!result.fromCache) unawaited(widget.cache.enforceLimit());
+      final st = await file.stat();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final entry = LibraryEntry(
+        id: stableIdFor(file.path, st.size, st.modified.millisecondsSinceEpoch),
+        mpkgPath: file.path, title: result.title, sizeBytes: st.size, modifiedMs: st.modified.millisecondsSinceEpoch,
+        videoPath: result.videoPath, videoBytes: result.videoBytes, previewPath: result.previewPath,
+        addedAtMs: now, lastPlayedAtMs: autoOpen ? 0 : now,
+      );
+      final old = widget.store.byId(entry.id);
+      final saved = await widget.store.upsert(old == null ? entry : entry.copyWith(lastPositionMs: old.lastPositionMs, durationMs: old.durationMs));
+      if (!autoOpen) _toast(result.fromCache ? '已缓存，秒开：${result.title}' : '已导入：${result.title}');
+      return saved;
+    } catch (e) {
+      _toast(_human(e));
+      return null;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<void> _importAndPlay(File file) async {
+    final entry = await _import(file, autoOpen: true);
+    if (entry != null && mounted) await _open(entry);
+  }
+
+  Future<void> _open(LibraryEntry entry) async {
+    _setBusy(true, '准备 ${entry.title}');
+    try {
+      final r = await widget.cache.prepare(entry.mpkgFile, onProgress: (v) {
+        if (mounted) setState(() => _progress = v);
+      });
+      if (!mounted) return;
+      _setBusy(false);
+      final refreshed = entry.copyWith(
+        videoPath: r.videoPath, videoBytes: r.videoBytes, previewPath: r.previewPath,
+        clearPreview: r.previewPath == null, lastPlayedAtMs: 0,
+      );
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlayerPage(entry: refreshed, store: widget.store, settings: widget.settings)));
+    } catch (e) {
+      _toast(_human(e));
+      _setBusy(false);
+    }
+  }
+
+  Future<void> _export(LibraryEntry entry, {required bool all}) async {
+    _setBusy(true, all ? '导出全部素材' : '导出 mp4');
+    try {
+      final name = _safeName(entry.title);
+      String? target;
+      if (!all && !Platform.isAndroid) {
+        final loc = await getSaveLocation(suggestedName: '$name.mp4', acceptedTypeGroups: const [XTypeGroup(label: 'MP4 视频', extensions: ['mp4'])]);
+        if (loc == null) return; // 用户取消
+        target = loc.path;
+      }
+      final docs = await getApplicationDocumentsDirectory();
+      final outDir = Directory(p.join(docs.path, 'mpkg_exports', name))..createSync(recursive: true);
+      void progress(double v) {
+        if (mounted) setState(() => _progress = v);
+      }
+      if (all) {
+        final n = await widget.cache.exportAll(entry.mpkgFile, outDir, onProgress: progress);
+        _toast('已导出 $n 个文件到 ${outDir.path}');
+      } else {
+        final path = await widget.cache.exportVideo(entry.mpkgFile, target ?? p.join(outDir.path, '$name.mp4'), onProgress: progress);
+        _toast('已导出 ${p.basename(path)}');
+      }
+    } catch (e) {
+      _toast(_human(e));
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<void> _remove(LibraryEntry entry) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('从媒体库移除？'),
+        content: Text('只移除记录与缓存，不会删除原始文件：\n${entry.mpkgPath}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('移除')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await widget.store.remove(entry.id);
+    try {
+      final f = File(entry.videoPath);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+  }
+
+  String _human(Object e) => e.toString().replaceFirst(RegExp(r'^(MpkgException|Exception): '), '');
+  String _safeName(String v) {
+    final s = v.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim().replaceAll(RegExp(r'[. ]+$'), '');
+    return s.isEmpty ? 'mpkg_export' : s;
+  }
+
+  Future<void> _showSettings() => showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: const Color(0xFF191C1F),
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+    builder: (_) => _SettingsSheet(cache: widget.cache, settings: widget.settings, onMessage: _toast),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('mpkg Player'),
+        actions: [
+          IconButton(onPressed: _busy ? null : _pickFiles, icon: const Icon(Icons.add), tooltip: '导入 mpkg'),
+          IconButton(onPressed: _showSettings, icon: const Icon(Icons.tune), tooltip: '设置'),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (_busy) _busyBar(),
+          Expanded(
+            child: DropTarget(
+              onDragEntered: (_) => setState(() => _dragging = true),
+              onDragExited: (_) => setState(() => _dragging = false),
+              onDragDone: (d) async {
+                setState(() => _dragging = false);
+                final files = d.files.length == 1 ? d.files : const <XFile>[];
+                for (final f in d.files) {
+                  final e = await _import(File(f.path));
+                  if (e != null && files.isNotEmpty) await _open(e);
+                }
+              },
+              child: Container(
+                decoration: _dragging ? BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 2)) : null,
+                child: AnimatedBuilder(animation: widget.store, builder: (ctx, _) => widget.store.entries.isEmpty ? _empty() : _list(ctx)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _busyBar() => Column(children: [
+    LinearProgressIndicator(value: _progress > 0 && _progress < 1 ? _progress : null, minHeight: 3),
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(children: [
+        Expanded(child: Text(_label, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant))),
+        Text('${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%', style: const TextStyle(fontSize: 12)),
+      ]),
+    ),
+  ]);
+
+  Widget _empty() => Center(
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.movie_outlined, size: 64, color: Theme.of(context).colorScheme.outline),
+      const SizedBox(height: 16),
+      Text('拖入 .mpkg 封包，或点右上角 + 导入', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 8),
+      Text(
+        Platform.isAndroid ? '从文件管理器选择 Wallpaper Engine 导出的 .mpkg' : '支持直接把多个 .mpkg 拖进窗口；双击关联的 .mpkg 也会直接播放',
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+      ),
+    ]),
+  );
+
+  Widget _list(BuildContext context) {
+    // 排序只做一次：之前每个 item 都调 entries（内部排序）是 O(n²logn) 的无谓开销。
+    final entries = widget.store.entries;
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+      itemCount: entries.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (_, i) => _tile(entries[i]),
+    );
+  }
+
+  Widget _tile(LibraryEntry e) {
+    final preview = e.previewPath;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _busy ? null : () => _open(e),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 96,
+                height: 54,
+                child: preview != null && File(preview).existsSync()
+                    ? Image.file(File(preview), fit: BoxFit.cover, gaplessPlayback: true)
+                    : Container(color: Colors.black26, child: const Icon(Icons.videocam_outlined, color: Colors.white54)),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                const SizedBox(height: 4),
+                Text(
+                  '${(e.videoBytes / 1048576).toStringAsFixed(1)} MB'
+                  '${e.durationMs > 0 ? ' · ${formatDuration(Duration(milliseconds: e.durationMs))}' : ''}'
+                  '${e.lastPositionMs > 3000 ? ' · 已看到 ${formatDuration(Duration(milliseconds: e.lastPositionMs))}' : ''}',
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+                if (e.durationMs > 0) ...[const SizedBox(height: 6), LinearProgressIndicator(value: e.progressFraction, minHeight: 2)],
+              ]),
+            ),
+            PopupMenuButton<String>(
+              tooltip: '更多',
+              onSelected: (v) => switch (v) { 'open' => _open(e), 'mp4' => _export(e, all: false), 'all' => _export(e, all: true), _ => _remove(e) },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'open', child: Text('播放')),
+                PopupMenuItem(value: 'mp4', child: Text('导出 mp4')),
+                PopupMenuItem(value: 'all', child: Text('导出全部素材')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'remove', child: Text('从库中移除')),
+              ],
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// 设置面板：硬解开关、默认音量、缓存占用与清理。
+class _SettingsSheet extends StatefulWidget {
+  const _SettingsSheet({required this.cache, required this.settings, required this.onMessage});
+  final MpkgCache cache;
+  final AppSettings settings;
+  final void Function(String) onMessage;
+  @override
+  State<_SettingsSheet> createState() => _SettingsSheetState();
+}
+
+class _SettingsSheetState extends State<_SettingsSheet> {
+  CacheStats? _stats;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.cache.stats().then((s) {
+      if (mounted) setState(() => _stats = s);
+    });
+  }
+
+  Future<void> _clean({required bool all}) async {
+    final removed = all ? await widget.cache.clear() : await widget.cache.enforceLimit();
+    if (mounted) Navigator.of(context).pop();
+    widget.onMessage(all ? '已清空缓存（$removed 项）' : (removed == 0 ? '未超过上限，无需清理' : '已按最近访问时间清理 $removed 个缓存文件'));
+  }
+
+  String _bytes(int n) => n >= 1 << 30 ? '${(n / (1 << 30)).toStringAsFixed(1)} GB' : '${(n / (1 << 20)).toStringAsFixed(0)} MB';
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _stats;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 28 + MediaQuery.of(context).viewInsets.bottom),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('播放设置', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: widget.settings.hardwareDecoding,
+          onChanged: (v) async {
+            await widget.settings.setHardwareDecoding(v);
+            if (mounted) setState(() {});
+          },
+          title: const Text('硬件解码（hwdec=auto-safe）'),
+          subtitle: const Text('4K 必开；出现花屏/黑屏时关闭走软解'),
+        ),
+        Text('默认音量 ${widget.settings.volume.toStringAsFixed(0)}', style: const TextStyle(fontSize: 13)),
+        Slider(
+          min: 0,
+          max: 100,
+          divisions: 20,
+          value: widget.settings.volume.clamp(0, 100),
+          onChanged: (v) async {
+            await widget.settings.setVolume(v);
+            if (mounted) setState(() {});
+          },
+        ),
+        const Divider(height: 24),
+        Text(s == null ? '正在统计缓存…' : '缓存 ${_bytes(s.bytes)} / ${_bytes(s.limitBytes)} · ${s.packages} 个封包', style: const TextStyle(fontSize: 13)),
+        const SizedBox(height: 6),
+        LinearProgressIndicator(value: s?.fraction ?? 0, minHeight: 3),
+        const SizedBox(height: 12),
+        Row(children: [
+          OutlinedButton.icon(onPressed: () => _clean(all: false), icon: const Icon(Icons.cleaning_services_outlined), label: const Text('按上限清理')),
+          const SizedBox(width: 12),
+          TextButton(onPressed: () => _clean(all: true), child: const Text('清空缓存')),
+        ]),
+      ]),
+    );
+  }
+}

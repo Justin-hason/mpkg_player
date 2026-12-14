@@ -6,67 +6,71 @@ import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import 'app.dart';
-import 'core/library/library_store.dart';
-import 'core/mpkg/mpkg_cache.dart';
-import 'core/platform/open_channel.dart';
-import 'core/settings/app_settings.dart';
-import 'core/util/diag.dart';
+import 'core/cache.dart';
+import 'core/common.dart';
+import 'core/library.dart';
+import 'ui/library_page.dart';
 
-/// 入口。
-///
-/// [args] 由平台传入：Windows 是命令行参数（双击 .mpkg / 拖到 exe 上），
-/// Android 为空（改用 [OpenRequestChannel] 的通道）。
+/// 入口：args 来自平台（Windows 命令行参数；Android 为空，走 OpenRequestChannel）。
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  // 自检模式：--diag=<file> 时把解包/解码指标写成 JSON（自动化冒烟测试用）。
   Diag.outputPath = Diag.pathFromArgs(args);
-  // media_kit(libmpv) 必须先初始化，否则 Player 构造会抛异常。
   MediaKit.ensureInitialized();
 
-  final Directory supportDir = await getApplicationSupportDirectory();
-  final LibraryStore store = LibraryStore(supportDir);
+  final support = await getApplicationSupportDirectory();
+  final store = LibraryStore(support);
   await store.load();
+  final settings = await AppSettings.load();
+  // 自动化/排障：--output-height=1080|1440|2160|0
+  final outArg = args.where((a) => a.startsWith('--output-height=')).map((a) => int.tryParse(a.substring(16)) ?? 0).firstOrNull;
+  if (outArg != null) await settings.setOutputHeight(outArg);
 
-  final AppSettings settings = await AppSettings.load();
-  // 自检/自动化用：--output-height=1080|1440|2160|0 指定输出分辨率上限并记住。
-  final int? forcedOutputHeight = _intArg(args, '--output-height=');
-  if (forcedOutputHeight != null) {
-    await settings.setOutputHeight(forcedOutputHeight);
-  }
-
-  final MpkgCache cache = MpkgCache(
-    root: Directory(p.join(supportDir.path, 'mpkg_cache')),
-  );
+  final cache = MpkgCache(root: Directory(p.join(support.path, 'mpkg_cache')));
   await cache.ensureReady();
-  // 启动后台清理，不阻塞首帧。
   unawaited(cache.enforceLimit());
-
   await OpenRequestChannel.bind();
-
+  // 自检跑完自动退出，脚本不用杀进程。
   if (Diag.enabled) {
-    // 诊断跑完就退出，脚本才不用杀进程。
     Timer(const Duration(seconds: 14), () {
       Diag.put('exited', true);
       exit(0);
     });
   }
-
-  runApp(
-    MpkgPlayerApp(
-      store: store,
-      cache: cache,
-      settings: settings,
-      initialMpkgPath: OpenRequestChannel.pathFromArgs(args),
-    ),
-  );
+  runApp(MpkgPlayerApp(store: store, cache: cache, settings: settings, initialMpkgPath: OpenRequestChannel.pathFromArgs(args)));
 }
 
-int? _intArg(List<String> args, String prefix) {
-  for (final String arg in args) {
-    if (arg.startsWith(prefix)) {
-      return int.tryParse(arg.substring(prefix.length).trim());
-    }
+/// 深色 Material 3 应用外壳。
+class MpkgPlayerApp extends StatelessWidget {
+  const MpkgPlayerApp({super.key, required this.store, required this.cache, required this.settings, this.initialMpkgPath});
+  final LibraryStore store;
+  final MpkgCache cache;
+  final AppSettings settings;
+  final String? initialMpkgPath;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF3DDC97), brightness: Brightness.dark);
+    return MaterialApp(
+      title: 'mpkg Player',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: scheme,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF101214),
+        appBarTheme: AppBarTheme(
+          backgroundColor: const Color(0xFF101214),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: false,
+          titleTextStyle: TextStyle(color: scheme.onSurface, fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+        cardTheme: CardThemeData(color: const Color(0xFF191C1F), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        dialogTheme: DialogThemeData(backgroundColor: const Color(0xFF191C1F), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+        sliderTheme: SliderThemeData(activeTrackColor: scheme.primary, inactiveTrackColor: scheme.primary.withValues(alpha: .24), thumbColor: scheme.primary),
+      ),
+      home: LibraryPage(store: store, cache: cache, settings: settings, initialMpkgPath: initialMpkgPath),
+    );
   }
-  return null;
 }

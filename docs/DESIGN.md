@@ -78,40 +78,21 @@
 
 ---
 
-## 4. 架构
+## 4. 架构（v1.1 精简后，8 个文件）
 
 ```
 lib/
-├─ main.dart                    MediaKit 初始化 + 依赖装配 + 命令行参数 + Diag
-├─ app.dart                     MaterialApp / 深色主题
+├─ main.dart                入口：MediaKit 初始化、偏好/库/缓存装配、命令行参数、主题
 ├─ core/
-│  ├─ mpkg/
-│  │  ├─ mpkg_format.dart       常量、MpkgEntry（含 safeRelativePath）、MpkgException
-│  │  ├─ mpkg_reader.dart       随机读取解析目录 + 分块 extractEntry
-│  │  ├─ mpkg_metadata.dart     解析 project.json（title/type/preview/description）
-│  │  └─ mpkg_cache.dart        解包落盘、缓存命中、导出、LRU（Isolate 内执行）
-│  ├─ library/
-│  │  ├─ library_entry.dart     库条目模型（含 lastPositionMs/durationMs）
-│  │  └─ library_store.dart     JSON 持久化（应用支持目录，排序=最近播放）
-│  ├─ platform/open_channel.dart 外部"打开 .mpkg"请求：Windows 参数 / Android intent
-│  ├─ settings/app_settings.dart 倍速/音量/hwdec 偏好
-│  └─ util/                     time_format.dart（纯函数）、diag.dart（自检）
-├─ features/
-│  ├─ library/library_page.dart 媒体库 + 导入 + 拖放热区 + 设置面板
-│  └─ player/
-│     ├─ player_engine.dart     播放内核封装（open/seek/rate/AB/frame-step/音量/调参）
-│     └─ player_page.dart       UI + 交互 + 快捷键
-tools/
-├─ make_mpkg.py                 PKGM0014 打包/解包/列表
-└─ make_fixtures.py             ffmpeg 生成 4K60/720p 测试片 + gif + 两个样例封包
-scripts/
-├─ associate_mpkg.ps1           HKCU 注册 .mpkg 文件关联
-├─ link_plugins_junction.ps1    无开发者模式时用 junction 绕过 symlink 要求
-└─ smoke_test_windows.ps1       启动 exe + 传封包 + 读 --diag 指标 + 截图
-windows/runner/main.cpp         入口：透传命令行参数；MPKG_DISABLE_IMPELLER 兜底
-android/.../MainActivity.kt     入口：ACTION_VIEW/ACTION_SEND → 复制到 cache/inbox → 通道
+│  ├─ mpkg.dart             MpkgFormat / MpkgEntry（含安全路径清洗）/ MpkgMetadata / MpkgArchive
+│  ├─ cache.dart            PrepareResult / CacheStats / MpkgCache + Isolate worker
+│  ├─ library.dart          LibraryEntry / LibraryStore（原子写）
+│  └─ common.dart           时间/倍速/分辨率工具、AppSettings、Diag、OpenRequestChannel
+├─ player/engine.dart       PlayerEngine（libmpv 封装）
+└─ ui/
+   ├─ library_page.dart     LibraryPage + _SettingsSheet
+   └─ player_page.dart      PlayerPage
 ```
-
 数据流：
 
 ```
@@ -215,7 +196,7 @@ Android intent 的代价：`content://` 没有真实路径，必须先流式复�
 
 ```
 flutter analyze --no-pub          → No issues found
-flutter test  --no-pub            → 31 个测试全部通过
+flutter test  --no-pub            → 33 个测试全部通过
   · mpkg_test.dart        解析器/条目清洗/元数据        11
   · mpkg_cache_test.dart  解包/缓存命中/导出/容量管理     6
   · util_test.dart        时间格式/倍速档位/分辨率档位/参数/库模型  10
@@ -255,6 +236,6 @@ scripts\smoke_test_windows.ps1 -Mpkg test\fixtures\4k_sample.mpkg
 
 ## 9. 里程碑
 
-1. **M1（本次）**：工程骨架 + 解析器 + 缓存 + 播放页全控件 + 媒体库 + 导出 + 双端打开通道，analyze 零 issue、31 测试通过、Windows release 构建并实测 4K 播放。
+1. **M1（本次）**：工程骨架 + 解析器 + 缓存 + 播放页全控件 + 媒体库 + 导出 + 双端打开通道，analyze 零 issue、33 测试通过、Windows release 构建并实测 4K 播放。
 2. **M2**：播放列表连播、截图当前帧、标记时间点、单实例转发、缓存断点续解。
 3. **M3**：可选——场景型 mpkg 的静态首帧降级（解 `preview.gif`/贴图首帧当静图）。
