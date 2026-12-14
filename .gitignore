@@ -44,3 +44,7 @@ artifacts/
 
 # 生成出来的测试素材（用 tools/make_fixtures.py 重新生成）
 test/fixtures/
+
+# Python 缓存
+__pycache__/
+*.pyc
