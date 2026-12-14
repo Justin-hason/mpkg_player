@@ -1,0 +1,34 @@
+name: mpkg_player
+description: "Wallpaper Engine .mpkg 封包播放器（Android / Windows）"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Flutter 3.47+ 起 Material 组件迁移到独立包，flutter/material.dart 已废弃。
+  material_ui: ^1.13.0
+  cupertino_icons: ^1.0.8
+
+  # 播放内核：media_kit(libmpv)，双端硬件解码
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_video: ^1.0.7
+
+  # 平台能力
+  desktop_drop: ^0.8.4
+  file_selector: ^1.1.0
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  shared_preferences: ^2.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
