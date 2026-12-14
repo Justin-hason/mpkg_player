@@ -239,3 +239,33 @@ scripts\smoke_test_windows.ps1 -Mpkg test\fixtures\4k_sample.mpkg
 1. **M1（本次）**：工程骨架 + 解析器 + 缓存 + 播放页全控件 + 媒体库 + 导出 + 双端打开通道，analyze 零 issue、33 测试通过、Windows release 构建并实测 4K 播放。
 2. **M2**：播放列表连播、截图当前帧、标记时间点、单实例转发、缓存断点续解。
 3. **M3**：可选——场景型 mpkg 的静态首帧降级（解 `preview.gif`/贴图首帧当静图）。
+
+---
+
+## 11. Android 适配与模拟器测试记录（v1.1.2）
+
+测试环境：Android Studio 自带 AVD `Medium_Phone_API_37`（Android 17 / API 37，x86_64），adb 无头驱动。
+
+### 11.1 修掉的问题
+
+| 问题 | 根因 | 修复 |
+|---|---|---|
+| 导入文件闪退（v1.1.0） | `file_selector_android` 的 `openFiles` 把整个文件读进 Java `byte[]`（`new byte[size]` + `readFully`）再跨通道传回，4K 封包直接 OOM | 改用 `MainActivity` 的 `pickMpkg` 通道：`ACTION_OPEN_DOCUMENT` → 后台线程 1MB 缓冲流式复制到 `files/mpkg_inbox`（`.part` 原子写、重名编号） |
+| 冷启动「用其他应用打开」不导入 | `OpenRequestChannel.bind()` 在 `runApp` 前拿到路径就塞进广播流，当时还没有监听者，事件丢失 | 改存静态 `_initialPath`，`LibraryPage.initState` 用 `takeInitialPath()` 取一次 |
+| 播放页控制条在手机竖屏溢出 137px | 单行 Row 放不下逐帧/播放/音量/A-B/分辨率/倍速 | `LayoutBuilder`：宽度 < 600 时拆两行（传输控制 + 分辨率/倍速；音量条 + A/B），桌面保持单行 |
+| `/sdcard` 文件 `file://` 直接读被拒 | 返回了原始路径，应用没有存储权限 | 统一走流式复制进应用私有目录 |
+| SAF 选到非 mpkg 无明确反馈 | —— | 解析器校验签名，失败 toast `不是 Wallpaper Engine 封包（缺少 PKGM0014 签名）`，不崩溃 |
+
+### 11.2 模拟器上验证通过的项目
+
+- 安装/启动/主题/空库/设置面板/缓存统计/GIF 封面列表
+- 「+」系统选择器 → 选文件 → 原生流式复制 → 回传路径 → 导入或明确报错
+- `content://` 冷启动 intent → 导入 → 进播放页，标题、时长、时间轴拖动、seek、播放到结尾均正常
+- 竖屏控制条两行布局无溢出
+
+### 11.3 模拟器上的已知限制（非应用 bug）
+
+视频画面在模拟器上全黑：logcat 里每次创建视频输出紧跟
+`GFXSTREAM: egl.cpp error 0x3004 (EGL_BAD_ATTRIBUTE)` —— mpv 的 `gpu-context=android` 在 gfxstream EGL 上建不起渲染上下文。
+`-gpu host` / `-gpu swiftshader_indirect`、`EnableImpeller=false`、`hwdec=no` 都试过，现象一致；进度/时长照常推进。
+真机待验证；若真机同样黑屏，下一步是调整 `vo` / `gpu-context` 组合。

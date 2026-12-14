@@ -93,6 +93,16 @@ class OpenRequestChannel {
   static final _incoming = StreamController<String>.broadcast();
   static Stream<String> get onOpen => _incoming.stream;
   static bool _bound = false;
+  static String? _initialPath;
+
+  /// 冷启动时系统交给我们的文件（Android intent 复制出的路径）。
+  /// 进入页面时取一次并清空——不能走广播流，因为 bind() 发生在 runApp 之前，
+  /// 那时还没有任何监听者，事件会丢。
+  static String? takeInitialPath() {
+    final p = _initialPath;
+    _initialPath = null;
+    return p;
+  }
 
   static Future<void> bind() async {
     if (_bound || !Platform.isAndroid) return;
@@ -104,7 +114,7 @@ class OpenRequestChannel {
     });
     try {
       final initial = await channel.invokeMethod<String>('getInitialPath');
-      if (initial != null && initial.isNotEmpty) _incoming.add(initial);
+      if (initial != null && initial.isNotEmpty) _initialPath = initial;
     } on MissingPluginException {
       // 测试环境没有原生实现。
     } on PlatformException {

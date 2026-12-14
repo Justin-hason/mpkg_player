@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -139,6 +140,7 @@ class MainActivity : FlutterActivity() {
             }
             target.absolutePath
         } catch (t: Throwable) {
+            Log.w(TAG, "copyToInbox failed", t)
             null
         }
     }
@@ -175,5 +177,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val PICK_REQUEST = 4201
+        private const val TAG = "mpkg"
     }
 }

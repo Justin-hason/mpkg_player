@@ -205,71 +205,85 @@ class _PlayerPageState extends State<PlayerPage> {
       decoration: const BoxDecoration(
         gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xE6000000), Color(0x00000000)]),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _timeline(),
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // 手机竖屏宽度不够：拆两行，避免横向溢出（桌面/平板维持单行）。
+          final compact = constraints.maxWidth < 600;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _icon(Icons.first_page, '上一帧（,）', () => _e.frameStep(forward: false)),
-              ValueListenableBuilder<bool>(
-                valueListenable: _e.playing,
-                builder: (_, p, _) => IconButton(
-                  iconSize: 40,
-                  onPressed: () {
-                    _e.playOrPause();
-                    _showControls();
-                  },
-                  icon: Icon(p ? Icons.pause_circle_filled : Icons.play_circle_filled),
-                  color: Colors.white,
-                  tooltip: '播放/暂停（空格）',
+              _timeline(),
+              if (compact) ...[
+                Row(children: [_frameBack(), _playButton(), _frameForward(), const Spacer(), _resolutionMenu(), _rateMenu()]),
+                Row(children: [_muteButton(), Expanded(child: _volumeSlider()), _loopChips()]),
+              ] else
+                Row(
+                  children: [
+                    _frameBack(),
+                    _playButton(),
+                    _frameForward(),
+                    const SizedBox(width: 4),
+                    _muteButton(),
+                    SizedBox(width: 92, child: _volumeSlider()),
+                    const Spacer(),
+                    _loopChips(),
+                    const SizedBox(width: 8),
+                    _resolutionMenu(),
+                    const SizedBox(width: 4),
+                    _rateMenu(),
+                  ],
                 ),
-              ),
-              _icon(Icons.last_page, '下一帧（.）', () => _e.frameStep()),
-              const SizedBox(width: 4),
-              _volume(),
-              const Spacer(),
-              _loopChips(),
-              const SizedBox(width: 8),
-              _resolutionMenu(),
-              const SizedBox(width: 4),
-              _rateMenu(),
             ],
-          ),
-        ],
+          );
+        },
       ),
+    ),
+  );
+
+  Widget _frameBack() => _icon(Icons.first_page, '上一帧（,）', () => _e.frameStep(forward: false));
+  Widget _frameForward() => _icon(Icons.last_page, '下一帧（.）', () => _e.frameStep());
+  Widget _playButton() => ValueListenableBuilder<bool>(
+    valueListenable: _e.playing,
+    builder: (_, p, _) => IconButton(
+      iconSize: 40,
+      onPressed: () {
+        _e.playOrPause();
+        _showControls();
+      },
+      icon: Icon(p ? Icons.pause_circle_filled : Icons.play_circle_filled),
+      color: Colors.white,
+      tooltip: '播放/暂停（空格）',
     ),
   );
 
   Widget _icon(IconData icon, String tip, VoidCallback onTap) =>
       IconButton(onPressed: onTap, icon: Icon(icon), color: Colors.white, tooltip: tip);
 
-  Widget _volume() => ValueListenableBuilder<double>(
+  Widget _muteButton() => ValueListenableBuilder<double>(
     valueListenable: _e.volume,
-    builder: (_, v, _) => Row(children: [
-      IconButton(
-        onPressed: () {
-          _e.toggleMute();
-          _showControls();
-        },
-        icon: Icon(v <= 0 ? Icons.volume_off : (v < 50 ? Icons.volume_down : Icons.volume_up)),
-        color: Colors.white,
-        tooltip: '静音（M）',
-      ),
-      SizedBox(
-        width: 92,
-        child: Slider(
-          min: 0,
-          max: 100,
-          value: v.clamp(0, 100),
-          onChanged: (x) {
-            _e.setVolume(x);
-            _showControls();
-          },
-          onChangeEnd: (x) => widget.settings.setVolume(x),
-        ),
-      ),
-    ]),
+    builder: (_, v, _) => IconButton(
+      onPressed: () {
+        _e.toggleMute();
+        _showControls();
+      },
+      icon: Icon(v <= 0 ? Icons.volume_off : (v < 50 ? Icons.volume_down : Icons.volume_up)),
+      color: Colors.white,
+      tooltip: '静音（M）',
+    ),
+  );
+
+  Widget _volumeSlider() => ValueListenableBuilder<double>(
+    valueListenable: _e.volume,
+    builder: (_, v, _) => Slider(
+      min: 0,
+      max: 100,
+      value: v.clamp(0, 100),
+      onChanged: (x) {
+        _e.setVolume(x);
+        _showControls();
+      },
+      onChangeEnd: (x) => widget.settings.setVolume(x),
+    ),
   );
 
   Widget _timeline() => ValueListenableBuilder<Duration>(

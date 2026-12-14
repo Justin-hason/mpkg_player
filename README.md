@@ -7,7 +7,7 @@
 ![platform](https://img.shields.io/badge/platform-Android%20%7C%20Windows-3DDC97)
 ![flutter](https://img.shields.io/badge/flutter-3.50-02569B)
 ![engine](https://img.shields.io/badge/engine-media__kit%20(libmpv)-orange)
-![release](https://img.shields.io/badge/release-v1.1.1-3DDC97)
+![release](https://img.shields.io/badge/release-v1.1.2-3DDC97)
 ![tests](https://img.shields.io/badge/tests-33%20passed-brightgreen)
 
 [⬇️ 下载体验](https://github.com/Justin-hason/mpkg_player/releases/latest) · [📖 设计与实测](docs/DESIGN.md) · [🧾 重构记录](docs/REFACTOR.md)
@@ -55,14 +55,14 @@
 
 ### Windows（免安装）
 
-1. 去 [Releases](https://github.com/Justin-hason/mpkg_player/releases/latest) 下载 `mpkg_player-1.1.1-windows-x64-portable.zip`
+1. 去 [Releases](https://github.com/Justin-hason/mpkg_player/releases/latest) 下载 `mpkg_player-1.1.2-windows-x64-portable.zip`
 2. 解压，双击 `mpkg_player.exe`
 3. 把 `.mpkg` 拖进窗口，搞定
 4. 想双击直接开？在解压目录运行 `associate_mpkg.ps1`（只写当前用户注册表，无需管理员）
 
 ### Android
 
-1. 下载 `mpkg_player-1.1.1-android-universal.apk` 安装
+1. 下载 `mpkg_player-1.1.2-android-universal.apk` 安装
 2. 右上角 `+` 选文件，或在文件管理器里「用其他应用打开」
 3. 4K 压力大？播放页右下角把输出分辨率点到 2K / 1080p
 
@@ -134,6 +134,23 @@ lib/                       8 个文件、不到 2000 行
 <summary><b>会不会把我的壁纸包传上网？</b></summary>
 
 不会。解包、播放、导出全程本地；媒体库和缓存只存在你自己的应用数据目录里。
+</details>
+
+<details>
+<summary><b>Android 模拟器里视频画面是黑的？</b></summary>
+
+这是模拟器 gfxstream EGL 的限制：mpv 的 `gpu-context=android` 在模拟器上创建渲染上下文失败
+（logcat 可见 `GFXSTREAM ... EGL_BAD_ATTRIBUTE`），进度条和时长都在走，只是没有画面。
+已试过 `-gpu host` / `swiftshader_indirect`、关闭 Impeller、关闭硬解，均无效。
+遇到这种情况，请装到真机上查看；如果真机也黑，带 logcat 提 issue。
+</details>
+
+<details>
+<summary><b>Android 上导入大封包会不会卡死 / 闪退？</b></summary>
+
+v1.1.1 起 Android 的「+」改用自带系统文档选择器（`ACTION_OPEN_DOCUMENT`），
+后台线程按 1MB 缓冲流式复制到 `files/mpkg_inbox`，不把整个文件读进内存；
+旧版用 `file_selector` 会一次性 `new byte[size]`，几百 MB 的 4K 壁纸包会直接 OOM 闪退。
 </details>
 
 ## 快捷键 ⌨️
@@ -260,7 +277,8 @@ AGP 9 的 lint（CommentDetector）与当前 Kotlin 2.4 的兼容 bug，出在�
 
 - 只支持视频型 mpkg（`wallpaper.mp4` 或任意名字的视频条目）；场景型不渲染
 - 4K 60fps 是否流畅取决于设备硬解能力
-- Android「打开方式」进入时会复制到 `cache/inbox`，大封包额外占一份临时空间
+- Android「打开方式」/ 选择器进入时会复制到 `files/mpkg_inbox`，大封包额外占一份空间（从媒体库移除条目时会清理副本）
+- 部分 Android 模拟器（gfxstream EGL）上 mpv 渲染上下文创建失败，表现为「有进度没画面」，属模拟器限制
 - Windows 没做单实例：同时打开两个文件会起两个进程
 - APK 用 debug 签名，正式分发请自行配 keystore
 - 真实 Wallpaper Engine 封包里的视频名可以任意、预览图也不一定是 gif —— 这两点都做了回退（从"最大视频条目"和"preview* 图片"兜底）

@@ -35,7 +35,7 @@ class _LibraryPageState extends State<LibraryPage> {
     _openSub = OpenRequestChannel.onOpen.listen((path) {
       if (mounted) unawaited(_importAndPlay(File(path)));
     });
-    final initial = widget.initialMpkgPath;
+    final initial = widget.initialMpkgPath ?? OpenRequestChannel.takeInitialPath();
     if (initial != null && initial.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_importAndPlay(File(initial)));
@@ -71,6 +71,7 @@ class _LibraryPageState extends State<LibraryPage> {
         // SAF 给不了 .mpkg 扩展名过滤，选完后由解析器校验文件头。
         for (final path in await OpenRequestChannel.pickMpkg()) {
           if (!mounted) return;
+          debugPrint('[mpkg] picked: $path');
           await _import(File(path), requireExt: false);
         }
         return;
@@ -114,6 +115,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!autoOpen) _toast(result.fromCache ? '已缓存，秒开：${result.title}' : '已导入：${result.title}');
       return saved;
     } catch (e) {
+      debugPrint('[mpkg] import failed: $e');
       _toast(_human(e));
       return null;
     } finally {
