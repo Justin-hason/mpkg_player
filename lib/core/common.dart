@@ -120,4 +120,11 @@ class OpenRequestChannel {
     }
     return null;
   }
+
+  /// Android：系统文档选择器 → 原生流式复制到 files/mpkg_inbox → 返回真实路径列表。
+  /// 不用 file_selector 的 openFiles（它会把整个文件读进 byte[]，大封包必 OOM）。
+  static Future<List<String>> pickMpkg() async {
+    final list = await channel.invokeListMethod<String>('pickMpkg');
+    return (list ?? const <String>[]).toList();
+  }
 }

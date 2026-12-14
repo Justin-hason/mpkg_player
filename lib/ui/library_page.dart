@@ -64,18 +64,30 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _pickFiles() async {
-    // Android 的 SAF 不认识 mpkg 扩展名，放开 mime 后自行校验；桌面按扩展名过滤。
-    final group = Platform.isAndroid
-        ? const XTypeGroup(label: 'mpkg 封包', mimeTypes: ['*/*'])
-        : const XTypeGroup(label: 'Wallpaper Engine 封包', extensions: ['mpkg']);
-    for (final f in await openFiles(acceptedTypeGroups: [group])) {
-      await _import(File(f.path));
+    try {
+      if (Platform.isAndroid) {
+        // Android：走 MainActivity 的系统文档选择器（流式复制），不走 file_selector
+        // ——它在 Android 上会把整个文件读进 byte[]，大封包直接 OOM 闪退。
+        // SAF 给不了 .mpkg 扩展名过滤，选完后由解析器校验文件头。
+        for (final path in await OpenRequestChannel.pickMpkg()) {
+          if (!mounted) return;
+          await _import(File(path), requireExt: false);
+        }
+        return;
+      }
+      const group = XTypeGroup(label: 'Wallpaper Engine 封包', extensions: ['mpkg']);
+      for (final f in await openFiles(acceptedTypeGroups: [group])) {
+        if (!mounted) return;
+        await _import(File(f.path));
+      }
+    } catch (e) {
+      _toast('选择文件失败：$e');
     }
   }
 
-  Future<LibraryEntry?> _import(File file, {bool autoOpen = false}) async {
+  Future<LibraryEntry?> _import(File file, {bool autoOpen = false, bool requireExt = true}) async {
     if (_busy) return null;
-    if (!p.basename(file.path).toLowerCase().endsWith('.mpkg')) {
+    if (requireExt && !p.basename(file.path).toLowerCase().endsWith('.mpkg')) {
       _toast('只支持 .mpkg 文件：${p.basename(file.path)}');
       return null;
     }
@@ -110,7 +122,8 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _importAndPlay(File file) async {
-    final entry = await _import(file, autoOpen: true);
+    // Android intent 过来的文件由系统/分享面板挑选，扩展名不可靠，交给解析器校验。
+    final entry = await _import(file, autoOpen: true, requireExt: Platform.isWindows || Platform.isMacOS || Platform.isLinux);
     if (entry != null && mounted) await _open(entry);
   }
 
@@ -180,6 +193,13 @@ class _LibraryPageState extends State<LibraryPage> {
       final f = File(entry.videoPath);
       if (await f.exists()) await f.delete();
     } catch (_) {}
+    // Android 导入时复制进 files/mpkg_inbox 的那份副本也一起清掉（原始文件不动）。
+    if (entry.mpkgPath.replaceAll('\\', '/').contains('mpkg_inbox')) {
+      try {
+        final src = File(entry.mpkgPath);
+        if (await src.exists()) await src.delete();
+      } catch (_) {}
+    }
   }
 
   String _human(Object e) => e.toString().replaceFirst(RegExp(r'^(MpkgException|Exception): '), '');

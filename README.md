@@ -1,72 +1,142 @@
-# mpkg Player
+<div align="center">
 
-> Wallpaper Engine `.mpkg` 封包的 **播放器**（不是壁纸引擎）。Android + Windows，一套 Flutter 代码。
-> 打开封包 → 解出里面的视频（如 `wallpaper.mp4`）→ 用 libmpv 播放，支持自由拖进度、倍速、A-B 循环、逐帧。
+<img src="docs/assets/banner.svg" alt="mpkg Player" width="100%"/>
 
-![status](https://img.shields.io/badge/flutter-3.50-02569B)
+**你收藏的壁纸，凭什么只能在桌面发呆？**
+
 ![platform](https://img.shields.io/badge/platform-Android%20%7C%20Windows-3DDC97)
-![player](https://img.shields.io/badge/engine-media__kit%20(libmpv)-orange)
+![flutter](https://img.shields.io/badge/flutter-3.50-02569B)
+![engine](https://img.shields.io/badge/engine-media__kit%20(libmpv)-orange)
 ![release](https://img.shields.io/badge/release-v1.1.0-3DDC97)
+![tests](https://img.shields.io/badge/tests-33%20passed-brightgreen)
+
+[⬇️ 下载体验](https://github.com/Justin-hason/mpkg_player/releases/latest) · [📖 设计与实测](docs/DESIGN.md) · [🧾 重构记录](docs/REFACTOR.md)
+
+</div>
 
 ---
 
-## 下载安装（Release）
+## 一场扎心的小剧场 🥲
 
-前往 **[Releases](https://github.com/Justin-hason/mpkg_player/releases/latest)** 下载：
+> 你在 Wallpaper Engine 里刷到一张绝美壁纸，心动，订阅，导出。
+> 拿到手的是一个 `.mpkg` 文件。
+> 双击——"要用什么打开？" 你选了播放器，播放器一脸茫然："这啥？"
+> 想截 30 秒当手机壁纸？得会剪辑。
+> 想看看第 1145 帧长什么样？拖动条只会装死。
 
-| 平台 | 文件 | 说明 |
-|---|---|---|
-| Windows | `mpkg_player-1.1.0-windows-x64-portable.zip` | **免安装压缩包**：解压即用，双击 `mpkg_player.exe`；整目录一起移动 |
-| Windows | `mpkg_player.exe` | 单独的可执行文件（需与 zip 里的 DLL / `data` 目录同目录才能运行） |
-| Android | `mpkg_player-1.1.0-android-universal.apk` | 通用 APK，含 `arm64-v8a / armeabi-v7a / x86_64`，minSdk 24 |
+**mpkg Player 就是来收拾这个烂摊子的。** 它不装壁纸引擎，只做一件特别朴素的事：**把 `.mpkg` 里的视频掏出来，用 libmpv 放给你看** —— 顺便让"看片子"这件事变得很爽。
 
-> APK 使用 debug 签名（可直接安装）；正式分发请自行配置 keystore 后重新 `flutter build apk --release`。
+<img src="docs/assets/mascot.svg" align="right" width="170" alt="mpkg Player 吉祥物"/>
 
-## 这是什么
+## 为什么是它？😌
 
-Wallpaper Engine 导出的 `.mpkg` **不是视频格式**，而是自定义容器（签名 `PKGM0014`）：
-
-```
-offset 0   : 08 00 00 00            // 版本/填充
-offset 4   : "PKGM0014"             // 签名
-offset 12  : file_count  uint32 LE
-entries    : name_len uint32 | name(utf8) | offset uint32 | size uint32
-data       : 紧跟目录，按 offset 连续存放（offset 相对数据区起点）
-```
-
-典型条目：`wallpaper.mp4`、`project.json`、`scene.json`、`preview.gif`。
-真实 Wallpaper Engine 封包里的视频文件名可以任意（由 `project.json` 的 `file` 字段指定），
-预览图也不一定是 `preview.gif`（实测过 `preview.jpg`）；解析器对这两点都做了回退。
-
-所以"播放 mpkg"= 解析目录 + 分块取出 mp4 + 交给播放内核。本项目把这条链路做完整：
-
-- **不解包到内存**：`RandomAccessFile` + 4 MiB 分块，内存占用恒定，1 GB 封包也不会 OOM；
-- **解包在 Isolate**：UI 线程只收进度，4K 大文件解包时界面不掉帧；
-- **缓存复用**：缓存键 = 路径 + 大小 + 修改时间，二次打开直接播；
-- **libmpv 硬解**：`hwdec=auto-safe`（Windows → d3d11va，Android → mediacodec），
-  并开启 `demuxer-max-bytes=256MiB` 预读，4K 高码率不饿死解码器。
-
-## 功能
-
-| 功能 | 状态 |
+| 你的痛点 😤 | 它怎么治 |
 |---|---|
-| 拖入 / 双击 / 命令行 `.mpkg` 即播 | ✅ |
-| 媒体库（`preview.gif` 动图封面、标题、大小、进度） | ✅ |
-| 自由拖动进度（拖动只更新 UI，松手才 seek） | ✅ |
-| 倍速 0.25x ~ 2x | ✅ |
-| A-B 循环 | ✅ |
-| 逐帧（mpv `frame-step` / `frame-back-step`） | ✅ |
-| 输出分辨率 原始 / 1080p / 2K / 4K（运行时切换，降的是纹理不是解码） | ✅ |
-| 记住上次播放位置（看完自动从头） | ✅ |
-| 音量 / 静音 | ✅ |
-| 导出 mp4（流拷贝，不转码；桌面端可选保存位置） | ✅ |
-| 导出封包全部素材（含 `..` 路径清洗） | ✅ |
-| 深色 Material 3 UI | ✅ |
-| 缓存上限与整组 LRU 淘汰（默认 2 GB） | ✅ |
-| Android「用其他应用打开 .mpkg」（含冷启动 intent） | ✅ |
-| 场景型 mpkg（`scene.json` + 贴图） | ❌ 明确不支持，提示"没有可播放的视频轨道" |
+| `.mpkg` 系统不认识，到处找工具还看它脸色 | 拖进窗口就播；双击关联、命令行、安卓「用其他应用打开」都行 |
+| 转码站又慢、压画质、还带水印 | **本地解包，流拷贝不转码**，4K 原样播 |
+| 播放器拖进度条像抽奖 | 解出来就是普通 mp4，拖到哪播到哪 |
+| 想裁一小段循环播放 | A-B 循环 + 逐帧，圈重点一样简单 |
+| 4K 风扇起飞 | 硬解 + 预读缓冲，还能降到 1080p / 2K 输出 |
+| 看一半退出，下次从头来 | 自动记住播放位置；快看完还会体贴地从头开始 |
 
-## 快捷键（桌面端）
+## 它能干什么 🎮
+
+- 🎬 **打开即播**：拖入 / 双击 / 命令行 / Android「用其他应用打开」`.mpkg`，导入即开播
+- 🗂 **媒体库**：动图封面（`preview.gif`，真实封包里的 `preview.jpg` 也认）、标题、时长、进度条
+- 🎚 **播放控制**：自由拖动、逐帧（`,` / `.`）、0.25x~2x 倍速、A-B 循环
+- 🖥 **输出分辨率 原始 / 1080p / 2K / 4K**：运行时切换，缩的是输出纹理不是解码，弱机友好
+- ⏯ **记得你看到哪**：每 5 秒落盘，退出再进接着看；距结尾 3 秒内算看完，从头播
+- 🔊 **音量 / 静音**、**导出 mp4**（桌面可选保存位置）、**一键导出封包里全部素材**
+- 🌙 深色 Material 3 UI，夜里看也不刺眼
+- 🧹 缓存上限 2 GB，按最近访问整组 LRU 淘汰，硬盘不被撑爆
+- 🚫 场景型 mpkg（`scene.json` + 贴图）不做，会明确告诉你"没有可播放的视频轨道"，不糊弄
+
+## 三种打开方式 🚀
+
+### Windows（免安装）
+
+1. 去 [Releases](https://github.com/Justin-hason/mpkg_player/releases/latest) 下载 `mpkg_player-1.1.0-windows-x64-portable.zip`
+2. 解压，双击 `mpkg_player.exe`
+3. 把 `.mpkg` 拖进窗口，搞定
+4. 想双击直接开？在解压目录运行 `associate_mpkg.ps1`（只写当前用户注册表，无需管理员）
+
+### Android
+
+1. 下载 `mpkg_player-1.1.0-android-universal.apk` 安装
+2. 右上角 `+` 选文件，或在文件管理器里「用其他应用打开」
+3. 4K 压力大？播放页右下角把输出分辨率点到 2K / 1080p
+
+### 命令行（给折腾党）
+
+```powershell
+mpkg_player.exe "D:\某处\壁纸.mpkg"
+```
+
+## 它肚子里长啥样 🧩
+
+<div align="center">
+<img src="docs/assets/flow.svg" alt="工作流：mpkg → 解包缓存 → mp4 → libmpv" width="92%"/>
+</div>
+
+> `.mpkg` 是盒子，`mp4` 是宝贝，`libmpv` 是放映机。就这。
+
+```
+lib/                       8 个文件、不到 2000 行
+├─ main.dart               入口 + 主题 + 命令行参数
+├─ core/
+│  ├─ mpkg.dart            PKGM0014 解析 / 路径清洗 / 元数据
+│  ├─ cache.dart           Isolate 解包 / 缓存复用 / 导出 / LRU
+│  ├─ library.dart         媒体库 + 原子写持久化
+│  └─ common.dart          偏好 / 自检 / 打开通道 / 小工具
+├─ player/engine.dart      libmpv：硬解、预读、逐帧、A-B、纹理
+└─ ui/
+   ├─ library_page.dart    媒体库 + 设置面板
+   └─ player_page.dart     播放页
+```
+
+## 一些数字，不吹牛 📊
+
+- 冷解包 33 MB：**76 ms → 70 ms**；260 MB：**232 ms → 186 ms**（实测，NVMe）
+- 缓存命中：**<1 ms**
+- 测试：**33 个全过**；`flutter analyze` 0 issue
+- 4K60 H.264（3840×2160）实测：`durationMs=10021`、`buffering=false`
+- 重构：16 个文件 → 8 个，3627 行 → 1894 行（-47.8%），功能一个没少
+
+> 解码走 GPU 硬解、解包受磁盘带宽限制，"全链路 10 倍"这种话我们不说，实测数据见 [docs/REFACTOR.md](docs/REFACTOR.md)。
+
+## 常见问题 🤔
+
+<details>
+<summary><b>为什么不做成壁纸引擎 / 不支持场景型？</b></summary>
+
+场景型要整套 Wallpaper Engine 场景渲染器（贴图 + 着色器 + 脚本），是另一个量级的工程。我们只把"视频型封包当视频播"做透。
+</details>
+
+<details>
+<summary><b>4K 还是卡？</b></summary>
+
+先看设备。4K60 软解在手机上必然掉帧，这是硬件天花板；能硬解就硬解，还不行就把输出分辨率降到 2K / 1080p。
+</details>
+
+<details>
+<summary><b>APK 为什么是 debug 签名？</b></summary>
+
+方便你直接装。要正式分发，配自己的 keystore 重新 `flutter build apk --release` 就行。
+</details>
+
+<details>
+<summary><b>安卓打开时为什么多占一份空间？</b></summary>
+
+系统给的是 `content://`，没有真实路径，只能先复制进 `cache/inbox`；系统回收缓存时会清掉。
+</details>
+
+<details>
+<summary><b>会不会把我的壁纸包传上网？</b></summary>
+
+不会。解包、播放、导出全程本地；媒体库和缓存只存在你自己的应用数据目录里。
+</details>
+
+## 快捷键 ⌨️
 
 | 键 | 动作 |
 |---|---|
@@ -78,127 +148,82 @@ data       : 紧跟目录，按 offset 连续存放（offset 相对数据区起�
 | `M` | 静音 |
 | `[` / `]` | 音量 -5 / +5 |
 
-## 输出分辨率
+## 输出分辨率到底是什么 🖼
 
-播放页控制条右侧的「原始 / 1080p / 2K / 4K」菜单决定**视频输出纹理**的尺寸（不是解码分辨率）：
+改的是**视频输出纹理**的尺寸（不是解码分辨率）：
 
-| 档位 | 输出纹理 | 适用 |
+| 档位 | 输出纹理 | 适合谁 |
 |---|---|---|
-| 原始 | 跟随视频（如 4K 片源就是 3840×2160） | 默认，画质最好 |
+| 原始 | 跟随视频（4K 片源 = 3840×2160） | 默认，画质最好 |
 | 1080p | 1920×1080 | 弱 GPU / 小屏 / 远程桌面 |
 | 2K | 2560×1440 | 折中 |
-| 4K | 3840×2160 | 固定上限 4K（8K 片源会被压到 4K 出图） |
+| 4K | 3840×2160 | 上限锁 4K（8K 片源也压到 4K 出图） |
 
-选择会写进偏好（`player.outputHeight`），下次打开沿用；命令行 `--output-height=1080` 可用于自动化/排障。
-实测（4K60 片源，media_kit 输出日志）：设 2K 时最终纹理 `2560×1440`，设 1080p 时 `1920×1080`，设「原始」时 `3840×2160`。
+选择会记住（`player.outputHeight`）；命令行 `--output-height=1080` 可用于排障。
 
-## 技术栈
-
-- **Flutter 3.50 / Dart 3.14**，Material 3（`package:material_ui`，`flutter/material.dart` 自 3.47 起已废弃）
-- **media_kit 1.2 + libmpv**：双端统一播放内核，硬解可控
-- `desktop_drop` 拖放、`file_selector` 选文件/选保存位置、`path_provider` 路径、`shared_preferences` 偏好
-
-## 目录
-
-```
-lib/
-├─ main.dart                  入口 + 依赖装配 + 深色主题 + 命令行参数
-├─ core/
-│  ├─ mpkg.dart               PKGM0014 常量 / 条目清洗 / 元数据 / 目录解析 / 分块提取
-│  ├─ cache.dart              Isolate 解包、缓存复用、导出、整组 LRU
-│  ├─ library.dart            媒体库条目 + JSON 持久化（原子写）
-│  └─ common.dart             偏好 / Diag 自检 / 打开请求通道 / 分辨率与时间工具
-├─ player/engine.dart         libmpv 封装（硬解、预读、逐帧、A-B、输出纹理尺寸）
-└─ ui/
-   ├─ library_page.dart       媒体库 + 设置面板
-   └─ player_page.dart        播放页
-docs/DESIGN.md                  需求分析、架构、4K 性能方案、跨平台差异
-tools/                          PKGM0014 打包/解包工具 + 测试素材生成
-scripts/                        文件关联脚本 + Windows 冒烟测试
-```
-
-## 性能与可靠性
-
-- 单条解析器（同步实现同时服务 Isolate 与异步接口），删掉两份重复逻辑
-- 解包块 8 MiB；进度按 1% 合并上报（4 GB 封包从 1024 条消息降到 ≤100 条）
-- 缓存命中只做：读一次 meta → 校验视频长度 → 刷新一次 mtime → 直接播
-- 媒体库列表排序 O(n log n)（修掉了每个 item 都重新排序的 O(n² log n)）
-- 实测（NVMe，page cache 命中）：冷解包 260 MB 约 232ms → 186ms、33 MB 76ms → 70ms；命中 <1ms
-
-> 解码走 GPU 硬解，解包受磁盘带宽限制，这两处的上限不在 Dart 层——"全链路 10 倍"不成立，
-> 上面是能实测出来的优化。详见 `docs/REFACTOR.md`。
-
-## 构建
-
-### 依赖
-
-- Flutter 3.50+（含 Dart 3.14+）
-- **Windows**：Visual Studio 2022 + "Desktop development with C++" 工作负载
-- **Android**：Android SDK（compileSdk 35+）+ JDK 17
+## 自己编译 🔧
 
 ```bash
 flutter pub get
+flutter build windows --release   # build\windows\x64\runner\Release\mpkg_player.exe
+flutter build apk --release       # build\app\outputs\flutter-apk\app-release.apk
 ```
 
-### Windows
+- 需要：Flutter 3.50+ / Dart 3.14+；Windows 需 VS2022 + "使用 C++ 的桌面开发"；Android 需 Android SDK + JDK 17
+- 首次构建要从 GitHub Releases 拉 libmpv / ANGLE（Windows 约 20–40 MB，Android 四个 ABI 的 jar）
+- 没开 Windows 开发者模式会报 `requires symlink support`：先 `flutter pub get`，再跑 `scripts\link_plugins_junction.ps1`，然后 `flutter build windows --release --no-pub`
+- 下载卡住？`media_kit` 的二进制、Gradle 代理、`lintVital` 崩溃的解法都写在文末「踩坑备忘录」
+
+## 测试与工具 🧪
 
 ```bash
-flutter build windows --release
-# 产物：build\windows\x64\runner\Release\mpkg_player.exe
+flutter test                                    # 33 个测试：解析 / 缓存 / 导出 / LRU / 分辨率 / 组件
+python tools/make_fixtures.py                   # 生成 1080p / 2K / 4K 测试封包（需 ffmpeg）
+powershell -File scripts\smoke_test_windows.ps1 # 启动 exe + 传封包 + 读自检指标
+python tools/make_mpkg.py pack out.mpkg wallpaper.mp4 project.json preview.gif
+python tools/make_mpkg.py list out.mpkg
+python tools/make_mpkg.py unpack out.mpkg out_dir
 ```
 
-关联双击打开（只写 HKCU，无需管理员）：
+`mpkg_player.exe xxx.mpkg --diag=artifacts\diag.json` 会把 `videoParams / durationMs / positionMs / buffering` 写成 JSON，
+自动化脚本据此断言"真的解包、真的出画"。
+
+## 踩坑备忘录 🕳️
+
+<details>
+<summary><b>1）<code>Building with plugins requires symlink support</code>（Windows）</b></summary>
+
+Flutter 要给插件建符号链接，需要开发者模式或管理员权限。两条路：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\associate_mpkg.ps1
-# 取消：powershell -ExecutionPolicy Bypass -File scripts\associate_mpkg.ps1 -Uninstall
-```
-
-### Android
-
-```bash
-flutter build apk --release
-# 产物：build\app\outputs\flutter-apk\app-release.apk
-```
-
-> 首次构建会拉取 media_kit 的 libmpv 预编译库（约 20–40 MB），需联网。
-> 实测产物 87.8 MB，含 `arm64-v8a / armeabi-v7a / x86_64` 三种 ABI 的 `libmpv.so`。
-
-### 常见构建问题
-
-**1）`Building with plugins requires symlink support`**
-
-Flutter 在 `windows/flutter/ephemeral/.plugin_symlinks/` 下给每个插件建符号链接，创建符号链接需要
-Windows「开发者模式」或管理员权限。两种解法：
-
-```powershell
-# 方案 A：开启开发者模式（设置 → 开发者选项 → 开发人员模式）
+# A. 开启开发者模式
 start ms-settings:developers
-
-# 方案 B：用 junction 代替（不需要任何特权）
+# B. 用 junction 绕过（不需要任何特权）
 flutter pub get
 powershell -ExecutionPolicy Bypass -File scripts\link_plugins_junction.ps1
 flutter build windows --release --no-pub
 ```
 
-> 注意顺序：`flutter pub get` 会用 force 重建 symlink 目录，所以 junction 必须在它之后建。
+顺序很重要：junction 必须在 `flutter pub get` 之后建。
+</details>
 
-**2）CMake 卡在下载 libmpv / ANGLE**
+<details>
+<summary><b>2）CMake 卡在下载 libmpv / ANGLE</b></summary>
 
-`media_kit_libs_windows_video` 首次配置时会从 GitHub Releases 下载两个归档：
+`media_kit_libs_windows_video` 首次配置会从 GitHub Releases 拉：
 
 ```
 mpv-dev-x86_64-20230924-git-652a1dd.7z   md5 a832ef24b3a6ff97cd2560b5b9d04cd8
 ANGLE.7z                                 md5 e866f13e8d552348058afaafe869b1ed
 ```
 
-GitHub 不通时会一直挂在 configure 阶段。手动下好（任意镜像/代理）后放到
-`build/windows/x64/` 下（文件名、MD5 必须一致），CMake 会跳过下载直接解压。
+手动下好放到 `build/windows/x64/`（文件名和 MD5 要一致），CMake 会跳过下载直接解压。
+</details>
 
-**3）Android 构建卡在 `Downloading file from: https://github.com/media-kit/libmpv-android-video-build/...`**
+<details>
+<summary><b>3）Android 卡在下载 libmpv-android jar</b></summary>
 
-`media_kit_libs_android_video` 的 Gradle 任务会从 GitHub Releases 下 4 个 ABI 的 jar
-（v1.1.7，放在 `build/media_kit_libs_android_video/v1.1.7/`），校验 MD5 后合并进产物：
+`media_kit_libs_android_video` 的 Gradle 任务会下 4 个 ABI 的 jar 到 `build/media_kit_libs_android_video/v1.1.7/`：
 
 ```
 default-arm64-v8a.jar    83df25b61193af8fa815e373143ac9af
@@ -207,90 +232,44 @@ default-x86_64.jar       6fa26bf0459b11f1c0b0dbc29e5b940d
 default-x86.jar          0d742b756dc9d1fcd84ea271d8b68f32
 ```
 
-同样手动下好放到上面路径（MD5 必须一致），重新 `flutter build apk --release` 即可跳过下载。
+手动放好（MD5 一致）再 `flutter build apk --release` 即可跳过下载。
+</details>
 
-**4）Gradle 发行版下载慢**
+<details>
+<summary><b>4）Gradle 乱慢 / 拉不动</b></summary>
 
-`android/gradle/wrapper/gradle-wrapper.properties` 的 `distributionUrl` 可换成镜像，例如
-`https://mirrors.cloud.tencent.com/gradle/gradle-9.5.0-all.zip`（或提前把 zip 放进
-`~/.gradle/wrapper/dists/gradle-9.5.0-all/<hash>/` 让 wrapper 跳过下载）。
+- 发行版：`android/gradle/wrapper/gradle-wrapper.properties` 的 `distributionUrl` 可换
+  `https://mirrors.cloud.tencent.com/gradle/gradle-9.5.0-all.zip`
+- 依赖：给 `~/.gradle/gradle.properties` 配代理
+  ```
+  systemProp.http.proxyHost=127.0.0.1
+  systemProp.http.proxyPort=你的代理端口
+  systemProp.https.proxyHost=127.0.0.1
+  systemProp.https.proxyPort=你的代理端口
+  ```
+</details>
 
-**5）Gradle 下载依赖慢 / 拉不动**
+<details>
+<summary><b>5）<code>lintVitalAnalyzeRelease</code> 报 <code>NoSuchMethodError: JavaDocParser.parseDataItem</code></b></summary>
 
-给 Gradle 配本机代理（`~/.gradle/gradle.properties`）：
+AGP 9 的 lint（CommentDetector）与当前 Kotlin 2.4 的兼容 bug，出在插件源码里。
+`android/build.gradle.kts` 已把所有 `lintVital*` 任务禁用，release 产物不受影响；代码质量交给 `flutter analyze` + `flutter test`。
+</details>
 
-```
-systemProp.http.proxyHost=127.0.0.1
-systemProp.http.proxyPort=你的代理端口
-systemProp.https.proxyHost=127.0.0.1
-systemProp.https.proxyPort=你的代理端口
-```
+## 已知限制 🙃
 
-**6）`lintVitalAnalyzeRelease` 报 `NoSuchMethodError: JavaDocParser.parseDataItem`**
-
-这是 AGP 9 的 lint（CommentDetector）与当前 Kotlin 2.4 工具链的兼容 bug，出在插件源码上。
-`android/build.gradle.kts` 已统一 `tasks.matching { it.name.startsWith("lintVital") }` 置为 disabled，
-release 产物不受影响；静态质量交给 `flutter analyze` + `flutter test`。
-
-### 开发运行
-
-```bash
-flutter run -d windows     # 或 -d <android-device-id>
-```
-
-## 测试
-
-```bash
-# 单元测试：解析器 / 缓存 / 导出 / LRU / 参数解析
-flutter test
-
-# 生成测试素材（需要 ffmpeg；Windows 上也可 pip install imageio-ffmpeg）
-python tools/make_fixtures.py
-#   test/fixtures/hd.mp4  1080p60.mp4  2k60.mp4  4k60.mp4  preview.gif
-#   test/fixtures/hd_sample.mpkg  1080p_sample.mpkg  2k_sample.mpkg  4k_sample.mpkg
-
-# Windows 端到端冒烟：启动 exe + 传封包 + 抓窗口截图
-powershell -ExecutionPolicy Bypass -File scripts\smoke_test_windows.ps1 -Mpkg test\fixtures\4k_sample.mpkg
-```
-
-冒烟脚本会读取 `--diag=<file>` 的指标（`videoParams` 宽高、`durationMs`、`positionMs`、`buffering`、`errors`），
-断言"真的解包并解出画面"。手动自检也可以用：
-
-```bash
-build\windows\x64\runner\Release\mpkg_player.exe test\fixtures\4k_sample.mpkg --diag=artifacts\diag.json
-```
-
-本机实测（RTX 4060 Laptop，4K60 H.264 10s）：`videoParams = 3840x2160`，`durationMs = 10021`，
-约 9 秒后 `positionMs = 8283`，`buffering = false`，无错误。
-
-另外用真实 Wallpaper Engine 导出的封包验证过（52.96 MB，内含
-`preview.jpg` / `project.json` / `Walter White in Mario Kart Wii.mp4`，3840×2160）：
-目录解析、任意视频名回退、4K 播放全部正常（`durationMs = 30836`，`buffering = false`）。
-
-打包/拆包工具单独可用：
-
-```bash
-python tools/make_mpkg.py pack out.mpkg wallpaper.mp4 project.json preview.gif
-python tools/make_mpkg.py list out.mpkg
-python tools/make_mpkg.py unpack out.mpkg out_dir
-```
-
-## 使用
-
-1. 在 Wallpaper Engine 里右键壁纸 → **发送至移动设备 / 导出** → 选择预渲染，得到 `.mpkg`；
-2. Windows：把 `.mpkg` 拖进窗口、双击关联文件，或 `mpkg_player.exe xxx.mpkg`；
-   Android：点右上角 `+` 选择文件，或在文件管理器里"用其他应用打开"；
-3. 首次打开会解包（有百分比进度），之后走缓存秒开；
-4. 拖动时间轴挑片段，`A`/`B` 圈区间循环，`,`/`.` 逐帧看细节；
-5. 需要原始文件时：条目菜单 → **导出 mp4** 或 **导出全部素材**。
-
-## 已知限制
-
-- **只支持视频型 mpkg**。场景型（`scene.json` + 贴图 + 着色器）需要完整的 WE 场景渲染器，不在本项目范围。
-- 4K 60fps 是否顺畅取决于设备硬解能力；软解 4K60 在手机上必然掉帧，这是硬件上限，不是播放器问题。
-- Android 通过 intent 打开时，文件会先复制到 `cache/inbox`（content:// 没有真实路径），大封包会额外占一份临时空间，系统回收 cache 时自动清理。
-- Windows 同时双击两个文件会开两个进程（未做单实例转发）。
+- 只支持视频型 mpkg（`wallpaper.mp4` 或任意名字的视频条目）；场景型不渲染
+- 4K 60fps 是否流畅取决于设备硬解能力
+- Android「打开方式」进入时会复制到 `cache/inbox`，大封包额外占一份临时空间
+- Windows 没做单实例：同时打开两个文件会起两个进程
+- APK 用 debug 签名，正式分发请自行配 keystore
+- 真实 Wallpaper Engine 封包里的视频名可以任意、预览图也不一定是 gif —— 这两点都做了回退（从"最大视频条目"和"preview* 图片"兜底）
 
 ## License
 
-MIT
+MIT，拿去玩。
+
+<div align="center">
+<img src="docs/assets/mascot.svg" width="110" alt="mascot"/><br/>
+<i>mpkg Player —— 让收藏的壁纸，能好好播完一次。</i>
+</div>

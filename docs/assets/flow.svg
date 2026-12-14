@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="200" viewBox="0 0 980 200" role="img" aria-label="mpkg flow">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#3DDC97"/>
+    </marker>
+    <style>
+      .box { fill: #16221d; stroke: #2f4c3f; stroke-width: 2; rx: 16; }
+      .t { font-family: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif; }
+      .name { font-size: 20px; font-weight: 700; fill: #eafff5; }
+      .sub { font-size: 12px; fill: #8fb0a1; }
+      .line { stroke: #3DDC97; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="980" height="200" rx="24" fill="#0d1310"/>
+
+  <g class="t">
+    <rect class="box" x="24" y="52" width="164" height="92"/>
+    <text class="name" x="106" y="90" text-anchor="middle">.mpkg</text>
+    <text class="sub" x="106" y="114" text-anchor="middle">PKGM0014 容器</text>
+
+    <line class="line" x1="194" y1="98" x2="252" y2="98"/>
+
+    <rect class="box" x="260" y="52" width="190" height="92"/>
+    <text class="name" x="355" y="90" text-anchor="middle">解包 · 缓存</text>
+    <text class="sub" x="355" y="114" text-anchor="middle">8 MiB 分块 · Isolate</text>
+
+    <line class="line" x1="456" y1="98" x2="514" y2="98"/>
+
+    <rect class="box" x="522" y="52" width="170" height="92"/>
+    <text class="name" x="607" y="90" text-anchor="middle">video.mp4</text>
+    <text class="sub" x="607" y="114" text-anchor="middle">流拷贝，不转码</text>
+
+    <line class="line" x1="698" y1="98" x2="756" y2="98"/>
+
+    <rect class="box" x="764" y="52" width="190" height="92"/>
+    <text class="name" x="859" y="90" text-anchor="middle">libmpv 硬解</text>
+    <text class="sub" x="859" y="114" text-anchor="middle">4K · 逐帧 · A-B</text>
+
+    <text class="sub" x="24" y="176">一次解包，之后秒开；解包进度实时可见，界面不卡。</text>
+  </g>
+</svg>

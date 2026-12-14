@@ -1,5 +1,6 @@
 package com.mpkg.mpkg_player
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -9,14 +10,18 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 /**
- * 处理「用 mpkg Player 打开 .mpkg」的外部请求。
+ * 处理「用 mpkg Player 打开 .mpkg」与「+ 选择文件」。
  *
- * Android 的文件管理器 / 分享面板给过来的是 content:// Uri，Flutter 侧只能读真实路径，
- * 所以这里先把文件流式复制到 cache/inbox，再把绝对路径交给 Dart。
+ * Android 给的都是 content:// Uri，Flutter 侧需要真实路径：这里流式复制到应用私有目录
+ * files/mpkg_inbox（不用 cache，避免系统清理后媒体库条目失效），再把绝对路径交给 Dart。
+ *
+ * 注意：不用 file_selector 的 openFiles —— 它在 Android 上会把整个选中文件读进
+ * Java byte[] 再跨平台通道传来，几百 MB 的 4K 壁纸封包会直接 OOM 闪退。
  */
 class MainActivity : FlutterActivity() {
     private var pendingPath: String? = null
     private var channel: MethodChannel? = null
+    private var pendingPickResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -28,6 +33,8 @@ class MainActivity : FlutterActivity() {
                     result.success(pendingPath)
                     pendingPath = null
                 }
+                // 打开系统文档选择器（可多选），流式复制后返回路径列表。
+                "pickMpkg" -> startPick(result)
                 else -> result.notImplemented()
             }
         }
@@ -51,38 +58,103 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun startPick(result: MethodChannel.Result) {
+        if (pendingPickResult != null) {
+            result.error("busy", "已有文件选择进行中", null)
+            return
+        }
+        pendingPickResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        try {
+            startActivityForResult(intent, PICK_REQUEST)
+        } catch (t: Throwable) {
+            pendingPickResult = null
+            result.error("no_picker", t.message ?: "无法打开系统文件选择器", null)
+        }
+    }
+
+    @Deprecated("Activity result API kept for FlutterActivity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_REQUEST) return
+        val result = pendingPickResult ?: return
+        pendingPickResult = null
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            result.success(emptyList<String>())
+            return
+        }
+        // 复制放到后台线程：大封包不卡 UI。
+        Thread {
+            val paths = ArrayList<String>()
+            try {
+                val clip = data.clipData
+                if (clip != null) {
+                    for (i in 0 until clip.itemCount) {
+                        clip.getItemAt(i)?.uri?.let { uri -> copyToInbox(uri)?.let { paths.add(it) } }
+                    }
+                } else {
+                    data.data?.let { uri -> copyToInbox(uri)?.let { paths.add(it) } }
+                }
+            } catch (_: Throwable) {
+            }
+            runOnUiThread { result.success(paths) }
+        }.start()
+    }
+
     private fun extractPath(intent: Intent?): String? {
         if (intent == null) {
             return null
         }
-        val uri: Uri? =
-            when (intent.action) {
-                Intent.ACTION_VIEW -> intent.data
-                Intent.ACTION_SEND -> {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
-                }
-                else -> null
+        val uris = ArrayList<Uri>()
+        when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data?.let { uris.add(it) }
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)?.let { uris.add(it) }
             }
-        return uri?.let { copyToInbox(it) }
+        }
+        return uris.firstNotNullOfOrNull { copyToInbox(it) }
     }
 
-    /** content:// → cache/inbox/文件名；file:// 直接返回路径。 */
+    /** content:// → files/mpkg_inbox/文件名；file:// 直接返回。 */
     private fun copyToInbox(uri: Uri): String? {
         if (uri.scheme == "file") {
             return uri.path
         }
         return try {
-            val name = displayName(uri) ?: "incoming.mpkg"
-            val dir = File(cacheDir, "inbox").apply { mkdirs() }
-            val target = File(dir, name)
+            val dir = File(filesDir, "mpkg_inbox").apply { mkdirs() }
+            val target = uniqueFile(dir, displayName(uri) ?: "incoming.mpkg")
+            val tmp = File(dir, target.name + ".part")
             contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output, 1 shl 20) }
+                tmp.outputStream().use { output -> input.copyTo(output, 1 shl 20) }
             } ?: return null
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
             target.absolutePath
         } catch (t: Throwable) {
             null
         }
+    }
+
+    private fun uniqueFile(dir: File, name: String): File {
+        var candidate = File(dir, name)
+        if (!candidate.exists()) return candidate
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var i = 1
+        while (candidate.exists()) {
+            candidate = File(dir, "$base ($i)$ext")
+            i++
+        }
+        return candidate
     }
 
     private fun displayName(uri: Uri): String? {
@@ -100,4 +172,8 @@ class MainActivity : FlutterActivity() {
 
     private fun sanitize(value: String): String =
         value.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "incoming.mpkg" }
+
+    companion object {
+        private const val PICK_REQUEST = 4201
+    }
 }
