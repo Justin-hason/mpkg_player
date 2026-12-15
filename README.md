@@ -87,7 +87,8 @@
 - 🎚 **播放控制**：自由拖动、逐帧（`,` / `.`）、0.25x~2x 倍速、A-B 循环
 - 🖥 **输出分辨率 原始 / 1080p / 2K / 4K**：运行时切换，缩的是输出纹理不是解码，弱机友好
 - ⏯ **记得你看到哪**：每 5 秒落盘，退出再进接着看；距结尾 3 秒内算看完，从头播
-- 🔊 **音量 / 静音**、**导出 mp4**（桌面可选保存位置）、**一键导出封包里全部素材**
+- 🔊 **音量 / 静音**、**导出 mp4**（桌面可选保存位置；Android 直接存进系统相册 `Movies/mpkg Player`）、**一键导出封包里全部素材**（Android 上图片进 `Pictures/mpkg Player`、视频进 `Movies/mpkg Player`）
+- 🪟 **Windows 单实例**：已有窗口在跑时，再次双击/命令行打开别的 `.mpkg` 会转交给那个窗口播放，不再起第二个进程
 - 🌙 **日间 / 夜间双主题**：日间是粉绿 Apple 风，夜间切到浅蓝 + 浅粉、整体亮度更低，夜里看片不刺眼（月亮按钮或设置里切换）
 - 🧹 缓存上限 2 GB，按最近访问整组 LRU 淘汰，硬盘不被撑爆
 - 🚫 场景型 mpkg（`scene.json` + 贴图）不做，会明确告诉你"没有可播放的视频轨道"，不糊弄
@@ -266,7 +267,7 @@ flutter build apk --release       # build\app\outputs\flutter-apk\app-release.ap
 ## 测试与工具 🧪
 
 ```bash
-flutter test                                    # 33 个测试：解析 / 缓存 / 导出 / LRU / 分辨率 / 组件
+flutter test                                    # 35 个测试：解析 / 缓存 / 导出 / LRU / 分辨率 / 组件
 python tools/make_fixtures.py                   # 生成 1080p / 2K / 4K 测试封包（需 ffmpeg）
 powershell -File scripts\smoke_test_windows.ps1 # 启动 exe + 传封包 + 读自检指标
 python tools/make_mpkg.py pack out.mpkg wallpaper.mp4 project.json preview.gif
@@ -351,7 +352,7 @@ AGP 9 的 lint（CommentDetector）与当前 Kotlin 2.4 的兼容 bug，出在�
 - 4K 60fps 是否流畅取决于设备硬解能力
 - Android「打开方式」/ 选择器进入时会复制到 `files/mpkg_inbox`，大封包额外占一份空间（从媒体库移除条目时会清理副本）
 - 部分 Android 模拟器（gfxstream EGL）上 mpv 渲染上下文创建失败，表现为「有进度没画面」，属模拟器限制
-- Windows 没做单实例：同时打开两个文件会起两个进程
+- 单个封包解出的视频超过缓存上限（默认 2 GB）时会独占缓存：保护最近一组不被自动清理，其它条目让位；手动「清空缓存」仍可清掉
 - APK 用 debug 签名，正式分发请自行配 keystore
 - 真实 Wallpaper Engine 封包里的视频名可以任意、预览图也不一定是 gif —— 这两点都做了回退（从"最大视频条目"和"preview* 图片"兜底）
 

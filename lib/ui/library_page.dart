@@ -170,20 +170,21 @@ class _LibraryPageState extends State<LibraryPage> {
     _setBusy(true, all ? '导出全部素材' : '导出 mp4');
     try {
       final name = _safeName(entry.title);
+      void progress(double v) {
+        if (mounted) setState(() => _progress = v);
+      }
+      if (Platform.isAndroid) {
+        await _exportToGallery(entry, name, all, progress);
+        return;
+      }
       String? target;
-      if (!all && !Platform.isAndroid) {
+      if (!all) {
         final loc = await getSaveLocation(suggestedName: '$name.mp4', acceptedTypeGroups: const [XTypeGroup(label: 'MP4 视频', extensions: ['mp4'])]);
         if (loc == null) return; // 用户取消
         target = loc.path;
       }
-      // Android 用应用专属 Downloads（文件管理器可见）；桌面用文档目录。
-      final Directory docs = Platform.isAndroid
-          ? (await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory())
-          : await getApplicationDocumentsDirectory();
+      final docs = await getApplicationDocumentsDirectory();
       final outDir = Directory(p.join(docs.path, 'mpkg_exports', name))..createSync(recursive: true);
-      void progress(double v) {
-        if (mounted) setState(() => _progress = v);
-      }
       if (all) {
         final n = await widget.cache.exportAll(entry.mpkgFile, outDir, onProgress: progress);
         _toast('已导出 $n 个文件到 ${outDir.path}');
@@ -196,6 +197,73 @@ class _LibraryPageState extends State<LibraryPage> {
     } finally {
       _setBusy(false);
     }
+  }
+
+  /// Android：交给系统相册（MediaStore）。mp4 → Movies/mpkg Player，图片 → Pictures/mpkg Player。
+  Future<void> _exportToGallery(LibraryEntry entry, String name, bool all, void Function(double) progress) async {
+    final tmpRoot = await getTemporaryDirectory();
+    if (!all) {
+      // 单导出 mp4：优先用已解好的缓存视频，不再重复复制一份到临时目录。
+      var src = entry.videoPath;
+      if (!await File(src).exists()) {
+        final out = p.join(tmpRoot.path, 'mpkg_gallery_$name.mp4');
+        await widget.cache.exportVideo(entry.mpkgFile, out, onProgress: progress);
+        src = out;
+      }
+      await OpenRequestChannel.addToGallery(src, 'video/mp4', name: '$name.mp4');
+      _toast('已保存到相册：Movies/mpkg Player/$name.mp4');
+      return;
+    }
+    final tmpDir = Directory(p.join(tmpRoot.path, 'mpkg_gallery_export'));
+    if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+    tmpDir.createSync(recursive: true);
+    await widget.cache.exportAll(entry.mpkgFile, tmpDir, onProgress: progress);
+    var saved = 0, failed = 0;
+    final others = <File>[];
+    for (final f in tmpDir.listSync(recursive: true).whereType<File>()) {
+      final mime = _mimeFor(f.path);
+      if (mime == null) {
+        others.add(f);
+        continue;
+      }
+      try {
+        await OpenRequestChannel.addToGallery(f.path, mime);
+        saved++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    String extra = '';
+    if (others.isNotEmpty) {
+      // 非媒体文件（project.json 等）仍放到应用专属 Downloads，不进相册。
+      final docs = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
+      final outDir = Directory(p.join(docs.path, 'mpkg_exports', name))..createSync(recursive: true);
+      for (final f in others) {
+        final dst = File(p.join(outDir.path, p.relative(f.path, from: tmpDir.path)));
+        dst.parent.createSync(recursive: true);
+        f.copySync(dst.path);
+      }
+      extra = '，${others.length} 个其它素材在 ${outDir.path}';
+    }
+    try {
+      tmpDir.deleteSync(recursive: true);
+    } catch (_) {}
+    _toast('已保存 $saved 个媒体到相册（Movies / Pictures · mpkg Player）${failed > 0 ? '，$failed 个失败' : ''}$extra');
+  }
+
+  /// 按扩展名给相册用的 MIME；不是图片/视频返回 null。
+  String? _mimeFor(String path) {
+    final l = path.toLowerCase();
+    if (l.endsWith('.mp4')) return 'video/mp4';
+    if (l.endsWith('.m4v')) return 'video/x-m4v';
+    if (l.endsWith('.webm')) return 'video/webm';
+    if (l.endsWith('.mov')) return 'video/quicktime';
+    if (l.endsWith('.mkv')) return 'video/x-matroska';
+    if (l.endsWith('.gif')) return 'image/gif';
+    if (l.endsWith('.png')) return 'image/png';
+    if (l.endsWith('.jpg') || l.endsWith('.jpeg')) return 'image/jpeg';
+    if (l.endsWith('.webp')) return 'image/webp';
+    return null;
   }
 
   Future<void> _remove(LibraryEntry entry) async {

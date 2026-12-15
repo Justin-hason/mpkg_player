@@ -108,13 +108,15 @@ class OpenRequestChannel {
   }
 
   static Future<void> bind() async {
-    if (_bound || !Platform.isAndroid) return;
+    if (_bound) return;
     _bound = true;
     channel.setMethodCallHandler((c) async {
       final a = c.arguments;
       if (c.method == 'openMpkg' && a is String && a.isNotEmpty) _incoming.add(a);
       return null;
     });
+    // Windows 的单实例转发也走这个通道（原生在已有窗口上 invokeMethod('openMpkg')）。
+    if (!Platform.isAndroid) return;
     try {
       final initial = await channel.invokeMethod<String>('getInitialPath');
       if (initial != null && initial.isNotEmpty) _initialPath = initial;
@@ -123,6 +125,14 @@ class OpenRequestChannel {
     } on PlatformException {
       // 原生侧失败不阻塞启动。
     }
+  }
+
+  /// 把文件保存进系统相册（Android MediaStore，视频进 Movies、图片进 Pictures）。
+  /// 返回保存后的 uri（Android 10+）或绝对路径（更老系统）；没有原生实现时抛 MissingPluginException。
+  static Future<String?> addToGallery(String path, String mime, {String? name}) async {
+    final args = <String, dynamic>{'path': path, 'mime': mime};
+    if (name != null) args['name'] = name;
+    return channel.invokeMethod<String>('addToGallery', args);
   }
 
   static String? pathFromArgs(List<String> args) {

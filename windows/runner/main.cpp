@@ -2,6 +2,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <string>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -30,6 +32,43 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
+
+  // ── 单实例：已有实例在跑时，把命令行里的 .mpkg 转交给它（WM_COPYDATA），自己退出 ──
+  HANDLE single_mutex =
+      ::CreateMutexW(nullptr, TRUE, L"Local\\mpkg_player_single_instance");
+  if (single_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND existing = nullptr;
+    for (int i = 0; i < 60 && existing == nullptr; ++i) {
+      existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"mpkg Player");
+      if (existing == nullptr) ::Sleep(100);
+    }
+    if (existing != nullptr) {
+      std::string target;
+      for (const auto& arg : command_line_arguments) {
+        if (arg.size() >= 5 && arg[0] != '-' &&
+            _stricmp(arg.c_str() + arg.size() - 5, ".mpkg") == 0) {
+          target = arg;
+          break;
+        }
+      }
+      if (!target.empty()) {
+        COPYDATASTRUCT cds = {};
+        cds.dwData = 0x4d504b47;  // 'MPKG'
+        cds.cbData = static_cast<DWORD>(target.size() + 1);
+        cds.lpData = const_cast<char*>(target.c_str());
+        ::SendMessageW(existing, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&cds));
+      }
+      if (::IsIconic(existing)) {
+        ::ShowWindow(existing, SW_RESTORE);
+      } else {
+        ::ShowWindow(existing, SW_SHOW);
+      }
+      ::SetForegroundWindow(existing);
+    }
+    if (single_mutex != nullptr) ::CloseHandle(single_mutex);
+    ::CoUninitialize();
+    return EXIT_SUCCESS;
+  }
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
