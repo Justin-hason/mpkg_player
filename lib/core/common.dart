@@ -40,11 +40,14 @@ class AppSettings extends ChangeNotifier {
   double get volume => _p.getDouble('player.volume') ?? 100.0;
   bool get hardwareDecoding => _p.getBool('player.hwdec') ?? true;
   int get outputHeight => normalizeOutputHeight(_p.getInt('player.outputHeight') ?? 0);
+  /// 夜间主题：浅蓝 + 浅粉、整体亮度更低，适合夜里看片。
+  bool get nightMode => _p.getBool('ui.night') ?? false;
 
   Future<void> setRate(double v) async => _p.setDouble('player.rate', v).then((_) => notifyListeners());
   Future<void> setVolume(double v) async => _p.setDouble('player.volume', v).then((_) => notifyListeners());
   Future<void> setHardwareDecoding(bool v) async => _p.setBool('player.hwdec', v).then((_) => notifyListeners());
   Future<void> setOutputHeight(int v) async => _p.setInt('player.outputHeight', normalizeOutputHeight(v)).then((_) => notifyListeners());
+  Future<void> setNightMode(bool v) async => _p.setBool('ui.night', v).then((_) => notifyListeners());
 }
 
 /// `--diag=<file>` 自检：把解包/解码指标实时写成 JSON，供自动化冒烟脚本断言"真的出画"。

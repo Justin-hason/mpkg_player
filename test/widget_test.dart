@@ -87,13 +87,19 @@ void main() {
 
     expect(find.text('播放设置'), findsOneWidget);
     expect(find.textContaining('硬件解码'), findsOneWidget);
-    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(find.byType(SwitchListTile), findsNWidgets(2));
 
     // 关掉硬解：偏好要落盘并可读回。
-    await tester.tap(find.byType(SwitchListTile));
+    await tester.tap(find.byType(SwitchListTile).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(settings.hardwareDecoding, isFalse);
+
+    // 打开夜间主题：偏好落盘并切到夜间配色。
+    await tester.tap(find.byType(SwitchListTile).last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(settings.nightMode, isTrue);
   });
 
   test('Diag 解析 --diag= 参数', () {

@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -214,7 +213,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _showSettings() => showModalBottomSheet<void>(
     context: context,
-    backgroundColor: const Color(0xFFFDF7F7),
+    backgroundColor: AppPalette.of(context).sheet,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     builder: (_) => _SettingsSheet(cache: widget.cache, settings: widget.settings, onMessage: _toast),
@@ -222,28 +221,43 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
     return Container(
-      decoration: const BoxDecoration(gradient: kLightBg),
+      decoration: BoxDecoration(gradient: pageGradient(p)),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           toolbarHeight: 66,
-          systemOverlayStyle: SystemUiOverlayStyle.dark,
           title: Row(children: [
             const Text('mpkg Player'),
-            const SizedBox(width: 10),
-            Container(width: 6, height: 6, decoration: const BoxDecoration(color: kPink, shape: BoxShape.circle)),
             const SizedBox(width: 8),
-            const Text('PASTEL EDITION', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, letterSpacing: 2, color: kInkFaint)),
+            Container(width: 5, height: 5, decoration: BoxDecoration(color: p.pink, shape: BoxShape.circle)),
+            const SizedBox(width: 6),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(p.isNight ? 'NIGHT EDITION' : 'PASTEL EDITION', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, letterSpacing: 2, color: p.faint)),
+              ),
+            ),
           ]),
           actions: [
             Padding(
-              padding: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsets.only(right: 2),
+              child: IconButton(
+                onPressed: () => widget.settings.setNightMode(!p.isNight),
+                icon: Icon(p.isNight ? Icons.light_mode_outlined : Icons.dark_mode_outlined, size: 19),
+                tooltip: p.isNight ? '切换到日间主题' : '切换到夜间主题',
+                style: IconButton.styleFrom(backgroundColor: p.chipBg, foregroundColor: p.ink),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 4, left: 2),
               child: IconButton.filled(
                 onPressed: _busy ? null : _pickFiles,
                 icon: const Icon(Icons.add, size: 22),
                 tooltip: '导入 mpkg',
-                style: IconButton.styleFrom(backgroundColor: kPinkDeep, foregroundColor: kInk),
+                style: IconButton.styleFrom(backgroundColor: p.pinkDeep, foregroundColor: Theme.of(context).colorScheme.onPrimary),
               ),
             ),
             Padding(
@@ -252,7 +266,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 onPressed: _showSettings,
                 icon: const Icon(Icons.tune, size: 21),
                 tooltip: '设置',
-                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: .62), foregroundColor: kInk),
+                style: IconButton.styleFrom(backgroundColor: p.chipBg, foregroundColor: p.ink),
               ),
             ),
           ],
@@ -273,12 +287,12 @@ class _LibraryPageState extends State<LibraryPage> {
                   }
                 },
                 child: Container(
-                  decoration: _dragging ? BoxDecoration(border: Border.all(color: kPinkDeep, width: 2)) : null,
+                  decoration: _dragging ? BoxDecoration(border: Border.all(color: p.pinkDeep, width: 2)) : null,
                   child: AnimatedBuilder(
                     animation: widget.store,
                     builder: (ctx, _) => Column(children: [
-                      _hero(),
-                      Expanded(child: widget.store.entries.isEmpty ? _empty() : _list(ctx)),
+                      _hero(p),
+                      Expanded(child: widget.store.entries.isEmpty ? _empty(p) : _list(ctx, p)),
                     ]),
                   ),
                 ),
@@ -291,86 +305,80 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   /// 宣传片式头图区：kicker + 大标题 + 副标题 + pill 标签。
-  Widget _hero() => Padding(
+  Widget _hero(AppPalette p) => Padding(
     padding: const EdgeInsets.fromLTRB(22, 4, 22, 12),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Kicker('THE PLAYER FOR .MPKG'),
       const SizedBox(height: 10),
-      const Text('打开。播放。', style: TextStyle(color: kInk, fontSize: 40, height: 1.04, fontWeight: FontWeight.w800, letterSpacing: -1.6)),
-      const Text('就这么简单。', style: TextStyle(color: kInkMuted, fontSize: 17, height: 1.5, fontWeight: FontWeight.w500, letterSpacing: .8)),
+      Text('打开。播放。', style: TextStyle(color: p.ink, fontSize: 40, height: 1.04, fontWeight: FontWeight.w800, letterSpacing: -1.6)),
+      Text('就这么简单。', style: TextStyle(color: p.muted, fontSize: 17, height: 1.5, fontWeight: FontWeight.w500, letterSpacing: .8)),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, children: [
         const PillTag('拖入'),
         const PillTag('双击'),
         const PillTag('即刻开播'),
-        PillTag(Platform.isAndroid ? 'ANDROID' : 'WINDOWS', dot: kMint),
+        PillTag(Platform.isAndroid ? 'ANDROID' : 'WINDOWS', dot: p.mint),
       ]),
     ]),
   );
 
-  Widget _busyBar() => Padding(
-    padding: const EdgeInsets.fromLTRB(22, 2, 22, 8),
-    child: Row(children: [
-      Expanded(child: Text(_label, style: const TextStyle(fontSize: 12, color: kInkMuted))),
-      const SizedBox(width: 10),
-      SizedBox(width: 110, child: PastelBar(value: _progress > 0 ? _progress : .06, height: 5)),
-      const SizedBox(width: 10),
-      Text('${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%', style: const TextStyle(fontSize: 12, color: kInkMuted, fontWeight: FontWeight.w600)),
-    ]),
-  );
+  Widget _busyBar() => Builder(builder: (context) {
+    final p = AppPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 2, 22, 8),
+      child: Row(children: [
+        Expanded(child: Text(_label, style: TextStyle(fontSize: 12, color: p.muted))),
+        const SizedBox(width: 10),
+        SizedBox(width: 110, child: PastelBar(value: _progress > 0 ? _progress : .06, height: 5)),
+        const SizedBox(width: 10),
+        Text('${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%', style: TextStyle(fontSize: 12, color: p.muted, fontWeight: FontWeight.w600)),
+      ]),
+    );
+  });
 
-  Widget _empty() => Center(
+  Widget _empty(AppPalette p) => Center(
     child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .66),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: Colors.white.withValues(alpha: .9)),
-          boxShadow: kSoftShadow,
-        ),
+        decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(28), border: Border.all(color: p.cardBorder), boxShadow: softShadow(p)),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
             width: 76,
             height: 76,
-            decoration: const BoxDecoration(gradient: kPinkMintSoft, shape: BoxShape.circle),
-            child: const Icon(Icons.movie_outlined, size: 34, color: kInk),
+            decoration: BoxDecoration(gradient: softGradient(p), shape: BoxShape.circle),
+            child: Icon(Icons.movie_outlined, size: 34, color: p.ink),
           ),
           const SizedBox(height: 18),
-          const Text('拖入 .mpkg 封包，或点右上角 + 导入', textAlign: TextAlign.center, style: TextStyle(color: kInk, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -.2)),
+          Text('拖入 .mpkg 封包，或点右上角 + 导入', textAlign: TextAlign.center, style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -.2)),
           const SizedBox(height: 8),
           Text(
             Platform.isAndroid ? '从文件管理器选择 Wallpaper Engine 导出的 .mpkg' : '支持直接把多个 .mpkg 拖进窗口；双击关联的 .mpkg 也会直接播放',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: kInkMuted, fontSize: 12.5, height: 1.6),
+            style: TextStyle(color: p.muted, fontSize: 12.5, height: 1.6),
           ),
         ]),
       ),
     ),
   );
 
-  Widget _list(BuildContext context) {
+  Widget _list(BuildContext context, AppPalette p) {
     // 排序只做一次：之前每个 item 都调 entries（内部排序）是 O(n²logn) 的无谓开销。
     final entries = widget.store.entries;
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
       itemCount: entries.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (_, i) => _tile(entries[i]),
+      itemBuilder: (_, i) => _tile(entries[i], p),
     );
   }
 
-  Widget _tile(LibraryEntry e) {
+  Widget _tile(LibraryEntry e, AppPalette p) {
     final preview = e.previewPath;
+    Widget fallback() => Container(color: p.softA, child: Icon(Icons.videocam_outlined, color: p.muted));
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .72),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: .95)),
-        boxShadow: kSoftShadow,
-      ),
+      decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(24), border: Border.all(color: p.cardBorder), boxShadow: softShadow(p)),
       clipBehavior: Clip.antiAlias,
       child: Material(
         color: Colors.transparent,
@@ -385,30 +393,30 @@ class _LibraryPageState extends State<LibraryPage> {
                   width: 104,
                   height: 60,
                   child: preview != null && File(preview).existsSync()
-                      ? Image.file(File(preview), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => Container(color: kPinkMintSoft.colors.first, child: const Icon(Icons.videocam_outlined, color: kInkMuted)))
-                      : Container(color: kPinkMintSoft.colors.first, child: const Icon(Icons.videocam_outlined, color: kInkMuted)),
+                      ? Image.file(File(preview), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback())
+                      : fallback(),
                 ),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk, fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: -.2)),
+                  Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: -.2)),
                   const SizedBox(height: 4),
                   Text(
                     '${(e.videoBytes / 1048576).toStringAsFixed(1)} MB'
                     '${e.durationMs > 0 ? ' · ${formatDuration(Duration(milliseconds: e.durationMs))}' : ''}'
                     '${e.lastPositionMs > 3000 ? ' · 已看到 ${formatDuration(Duration(milliseconds: e.lastPositionMs))}' : ''}',
-                    style: const TextStyle(color: kInkMuted, fontSize: 12),
+                    style: TextStyle(color: p.muted, fontSize: 12),
                   ),
                   if (e.durationMs > 0) ...[
                     const SizedBox(height: 8),
-                    PastelBar(value: e.progressFraction, height: 4, track: kInk.withValues(alpha: .08)),
+                    PastelBar(value: e.progressFraction, height: 4, track: p.barTrack),
                   ],
                 ]),
               ),
               PopupMenuButton<String>(
                 tooltip: '更多',
-                icon: const Icon(Icons.more_vert, color: kInkFaint, size: 20),
+                icon: Icon(Icons.more_vert, color: p.faint, size: 20),
                 onSelected: (v) => switch (v) { 'open' => _open(e), 'mp4' => _export(e, all: false), 'all' => _export(e, all: true), _ => _remove(e) },
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'open', child: Text('播放')),
@@ -426,7 +434,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 }
 
-/// 设置面板：硬解开关、默认音量、缓存占用与清理。
+/// 设置面板：夜间主题、硬解开关、默认音量、缓存占用与清理。
 class _SettingsSheet extends StatefulWidget {
   const _SettingsSheet({required this.cache, required this.settings, required this.onMessage});
   final MpkgCache cache;
@@ -458,12 +466,13 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   @override
   Widget build(BuildContext context) {
     final s = _stats;
+    final p = AppPalette.of(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(22, 18, 22, 28 + MediaQuery.of(context).viewInsets.bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Kicker('PLAYER SETTINGS'),
+        Kicker(p.isNight ? 'NIGHT SETTINGS' : 'PLAYER SETTINGS'),
         const SizedBox(height: 8),
-        const Text('播放设置', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: kInk, letterSpacing: -.5)),
+        Text('播放设置', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: p.ink, letterSpacing: -.5)),
         const SizedBox(height: 6),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -472,10 +481,20 @@ class _SettingsSheetState extends State<_SettingsSheet> {
             await widget.settings.setHardwareDecoding(v);
             if (mounted) setState(() {});
           },
-          title: const Text('硬件解码（hwdec=auto-safe）', style: TextStyle(color: kInk, fontWeight: FontWeight.w600, fontSize: 14)),
-          subtitle: const Text('4K 必开；出现花屏/黑屏时关闭走软解', style: TextStyle(color: kInkMuted, fontSize: 12)),
+          title: Text('硬件解码（hwdec=auto-safe）', style: TextStyle(color: p.ink, fontWeight: FontWeight.w600, fontSize: 14)),
+          subtitle: Text('4K 必开；出现花屏/黑屏时关闭走软解', style: TextStyle(color: p.muted, fontSize: 12)),
         ),
-        Text('默认音量 ${widget.settings.volume.toStringAsFixed(0)}', style: const TextStyle(fontSize: 13, color: kInkMuted)),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: widget.settings.nightMode,
+          onChanged: (v) async {
+            await widget.settings.setNightMode(v);
+            if (mounted) setState(() {});
+          },
+          title: Text('夜间主题（浅蓝 + 浅粉，低亮度）', style: TextStyle(color: p.ink, fontWeight: FontWeight.w600, fontSize: 14)),
+          subtitle: Text('夜里看片不刺眼：压暗背景和文字亮度，强调色换成夜蓝 + 浅粉', style: TextStyle(color: p.muted, fontSize: 12)),
+        ),
+        Text('默认音量 ${widget.settings.volume.toStringAsFixed(0)}', style: TextStyle(fontSize: 13, color: p.muted)),
         Slider(
           min: 0,
           max: 100,
@@ -487,19 +506,19 @@ class _SettingsSheetState extends State<_SettingsSheet> {
           },
         ),
         const Divider(height: 26),
-        Text(s == null ? '正在统计缓存…' : '缓存 ${_bytes(s.bytes)} / ${_bytes(s.limitBytes)} · ${s.packages} 个封包', style: const TextStyle(fontSize: 13, color: kInkMuted)),
+        Text(s == null ? '正在统计缓存…' : '缓存 ${_bytes(s.bytes)} / ${_bytes(s.limitBytes)} · ${s.packages} 个封包', style: TextStyle(fontSize: 13, color: p.muted)),
         const SizedBox(height: 8),
-        PastelBar(value: s?.fraction ?? 0, height: 5, track: kInk.withValues(alpha: .08)),
+        PastelBar(value: s?.fraction ?? 0, height: 5, track: p.barTrack),
         const SizedBox(height: 14),
         Row(children: [
           OutlinedButton.icon(
             onPressed: () => _clean(all: false),
             icon: const Icon(Icons.cleaning_services_outlined, size: 18),
             label: const Text('按上限清理'),
-            style: OutlinedButton.styleFrom(foregroundColor: kInk, side: BorderSide(color: kInk.withValues(alpha: .14)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999))),
+            style: OutlinedButton.styleFrom(foregroundColor: p.ink, side: BorderSide(color: p.barTrack), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999))),
           ),
           const SizedBox(width: 12),
-          TextButton(onPressed: () => _clean(all: true), child: const Text('清空缓存', style: TextStyle(color: kPinkDeep, fontWeight: FontWeight.w600))),
+          TextButton(onPressed: () => _clean(all: true), child: Text('清空缓存', style: TextStyle(color: p.pinkDeep, fontWeight: FontWeight.w600))),
         ]),
       ]),
     );

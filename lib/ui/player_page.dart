@@ -9,6 +9,8 @@ import '../core/library.dart';
 import '../player/engine.dart';
 import 'style.dart';
 
+const _onAccent = Color(0xFF1A1228);
+
 /// 播放页：视频 + 时间轴 + 倍速 + A-B 循环 + 逐帧 + 音量 + 输出分辨率。
 class PlayerPage extends StatefulWidget {
   const PlayerPage({super.key, required this.entry, required this.store, required this.settings});
@@ -120,10 +122,11 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: kInkGreen,
+        backgroundColor: p.playerBase,
         body: Focus(
           focusNode: _focus,
           autofocus: true,
@@ -139,14 +142,14 @@ class _PlayerPageState extends State<PlayerPage> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  const DecoratedBox(decoration: BoxDecoration(gradient: kDarkBg)),
+                  DecoratedBox(decoration: BoxDecoration(gradient: playerGradient(p))),
                   Center(child: Video(controller: _e.controller, controls: NoVideoControls, fit: BoxFit.contain)),
-                  _topBar(),
-                  if (_show) _bottomControls(),
+                  _topBar(p),
+                  if (_show) _bottomControls(p),
                   ValueListenableBuilder<bool>(
                     valueListenable: _e.buffering,
                     builder: (_, b, _) => b && _e.duration.value > Duration.zero
-                        ? const Center(child: SizedBox(width: 40, height: 40, child: CircularProgressIndicator(strokeWidth: 3, color: kPink)))
+                        ? Center(child: SizedBox(width: 40, height: 40, child: CircularProgressIndicator(strokeWidth: 3, color: p.pink)))
                         : const SizedBox.shrink(),
                   ),
                   ValueListenableBuilder<String?>(
@@ -158,11 +161,8 @@ class _PlayerPageState extends State<PlayerPage> {
                             child: Container(
                               margin: const EdgeInsets.only(top: 64),
                               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: kPinkDeep.withValues(alpha: .94),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(msg, style: const TextStyle(color: kInk, fontWeight: FontWeight.w600, fontSize: 13)),
+                              decoration: BoxDecoration(color: p.pinkDeep.withValues(alpha: .94), borderRadius: BorderRadius.circular(999)),
+                              child: Text(msg, style: const TextStyle(color: _onAccent, fontWeight: FontWeight.w600, fontSize: 13)),
                             ),
                           ),
                   ),
@@ -175,7 +175,7 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _topBar() => Align(
+  Widget _topBar(AppPalette p) => Align(
     alignment: Alignment.topCenter,
     child: IgnorePointer(
       ignoring: !_show,
@@ -184,8 +184,12 @@ class _PlayerPageState extends State<PlayerPage> {
         duration: const Duration(milliseconds: 180),
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 8, 16, 26),
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xE00F1613), Color(0x000F1613)]),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [p.playerBase.withValues(alpha: .88), p.playerBase.withValues(alpha: 0)],
+            ),
           ),
           child: SafeArea(
             bottom: false,
@@ -194,19 +198,19 @@ class _PlayerPageState extends State<PlayerPage> {
                 IconButton(
                   onPressed: () => Navigator.of(context).maybePop(),
                   icon: const Icon(Icons.arrow_back_rounded, size: 21),
-                  color: kCream,
+                  color: p.onPlayer,
                   tooltip: '返回媒体库',
-                  style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: .12)),
+                  style: IconButton.styleFrom(backgroundColor: p.onPlayer.withValues(alpha: .12)),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(widget.entry.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: kCream, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -.2)),
+                      style: TextStyle(color: p.onPlayer, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -.2)),
                 ),
                 ValueListenableBuilder<Duration>(
                   valueListenable: _e.duration,
                   builder: (_, d, _) => Text('${(widget.entry.videoBytes / 1048576).toStringAsFixed(1)} MB · ${formatDuration(d)}',
-                      style: TextStyle(color: kCream.withValues(alpha: .62), fontSize: 12, fontWeight: FontWeight.w500)),
+                      style: TextStyle(color: p.onPlayerMuted, fontSize: 12, fontWeight: FontWeight.w500)),
                 ),
               ],
             ),
@@ -216,16 +220,16 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
-  Widget _bottomControls() => Align(
+  Widget _bottomControls(AppPalette p) => Align(
     alignment: Alignment.bottomCenter,
     child: Padding(
       padding: EdgeInsets.fromLTRB(12, 0, 12, 12 + MediaQuery.of(context).padding.bottom),
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
         decoration: BoxDecoration(
-          color: kInkGreen.withValues(alpha: .74),
+          color: p.panel,
           borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: Colors.white.withValues(alpha: .08)),
+          border: Border.all(color: p.panelBorder),
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .32), blurRadius: 26, offset: const Offset(0, 10))],
         ),
         child: LayoutBuilder(
@@ -235,25 +239,25 @@ class _PlayerPageState extends State<PlayerPage> {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _timeline(),
+                _timeline(p),
                 if (compact) ...[
-                  Row(children: [_frameBack(), _playButton(), _frameForward(), const Spacer(), _resolutionMenu(), _rateMenu()]),
-                  Row(children: [_muteButton(), Expanded(child: _volumeSlider()), _loopChips()]),
+                  Row(children: [_frameBack(p), _playButton(p), _frameForward(p), const Spacer(), _resolutionMenu(p), _rateMenu(p)]),
+                  Row(children: [_muteButton(p), Expanded(child: _volumeSlider(p)), _loopChips(p)]),
                 ] else
                   Row(
                     children: [
-                      _frameBack(),
-                      _playButton(),
-                      _frameForward(),
+                      _frameBack(p),
+                      _playButton(p),
+                      _frameForward(p),
                       const SizedBox(width: 4),
-                      _muteButton(),
-                      SizedBox(width: 92, child: _volumeSlider()),
+                      _muteButton(p),
+                      SizedBox(width: 92, child: _volumeSlider(p)),
                       const Spacer(),
-                      _loopChips(),
+                      _loopChips(p),
                       const SizedBox(width: 8),
-                      _resolutionMenu(),
+                      _resolutionMenu(p),
                       const SizedBox(width: 4),
-                      _rateMenu(),
+                      _rateMenu(p),
                     ],
                   ),
               ],
@@ -264,11 +268,11 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
-  Widget _frameBack() => _icon(Icons.first_page_rounded, '上一帧（,）', () => _e.frameStep(forward: false));
-  Widget _frameForward() => _icon(Icons.last_page_rounded, '下一帧（.）', () => _e.frameStep());
-  Widget _playButton() => ValueListenableBuilder<bool>(
+  Widget _frameBack(AppPalette p) => _icon(Icons.first_page_rounded, '上一帧（,）', () => _e.frameStep(forward: false), p);
+  Widget _frameForward(AppPalette p) => _icon(Icons.last_page_rounded, '下一帧（.）', () => _e.frameStep(), p);
+  Widget _playButton(AppPalette p) => ValueListenableBuilder<bool>(
     valueListenable: _e.playing,
-    builder: (_, p, _) => GestureDetector(
+    builder: (_, playing, _) => GestureDetector(
       onTap: () {
         _e.playOrPause();
         _showControls();
@@ -279,18 +283,18 @@ class _PlayerPageState extends State<PlayerPage> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: kPinkMint,
-          boxShadow: [BoxShadow(color: kPink.withValues(alpha: .45), blurRadius: 18, offset: const Offset(0, 6))],
+          gradient: accentGradient(p),
+          boxShadow: [BoxShadow(color: p.pink.withValues(alpha: .45), blurRadius: 18, offset: const Offset(0, 6))],
         ),
-        child: Icon(p ? Icons.pause_rounded : Icons.play_arrow_rounded, color: kInk, size: 30),
+        child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: _onAccent, size: 30),
       ),
     ),
   );
 
-  Widget _icon(IconData icon, String tip, VoidCallback onTap) =>
-      IconButton(onPressed: onTap, icon: Icon(icon), color: kCream.withValues(alpha: .88), tooltip: tip);
+  Widget _icon(IconData icon, String tip, VoidCallback onTap, AppPalette p) =>
+      IconButton(onPressed: onTap, icon: Icon(icon), color: p.onPlayer.withValues(alpha: .88), tooltip: tip);
 
-  Widget _muteButton() => ValueListenableBuilder<double>(
+  Widget _muteButton(AppPalette p) => ValueListenableBuilder<double>(
     valueListenable: _e.volume,
     builder: (_, v, _) => IconButton(
       onPressed: () {
@@ -298,20 +302,20 @@ class _PlayerPageState extends State<PlayerPage> {
         _showControls();
       },
       icon: Icon(v <= 0 ? Icons.volume_off_rounded : (v < 50 ? Icons.volume_down_rounded : Icons.volume_up_rounded)),
-      color: kCream.withValues(alpha: .88),
+      color: p.onPlayer.withValues(alpha: .88),
       tooltip: '静音（M）',
     ),
   );
 
-  Widget _volumeSlider() => ValueListenableBuilder<double>(
+  Widget _volumeSlider(AppPalette p) => ValueListenableBuilder<double>(
     valueListenable: _e.volume,
     builder: (_, v, _) => SliderTheme(
       data: SliderTheme.of(context).copyWith(
         trackHeight: 4,
-        activeTrackColor: kPink,
-        inactiveTrackColor: Colors.white.withValues(alpha: .16),
-        thumbColor: kCream,
-        overlayColor: kPink.withValues(alpha: .20),
+        activeTrackColor: p.pink,
+        inactiveTrackColor: p.onPlayer.withValues(alpha: .16),
+        thumbColor: p.onPlayer,
+        overlayColor: p.pink.withValues(alpha: .20),
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
       ),
@@ -328,24 +332,24 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
-  Widget _timeline() => ValueListenableBuilder<Duration>(
+  Widget _timeline(AppPalette p) => ValueListenableBuilder<Duration>(
     valueListenable: _e.duration,
     builder: (_, total, _) => ValueListenableBuilder<Duration>(
       valueListenable: _e.position,
       builder: (_, cur, _) {
         final maxMs = total.inMilliseconds.toDouble().clamp(1.0, double.maxFinite);
         final curMs = (_dragMs ?? cur.inMilliseconds.toDouble()).clamp(0.0, maxMs);
-        final timeStyle = TextStyle(color: kCream.withValues(alpha: .60), fontSize: 12, fontWeight: FontWeight.w500);
+        final timeStyle = TextStyle(color: p.onPlayerMuted, fontSize: 12, fontWeight: FontWeight.w500);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 trackHeight: 4,
-                activeTrackColor: kPink,
-                inactiveTrackColor: Colors.white.withValues(alpha: .16),
-                thumbColor: kCream,
-                overlayColor: kPink.withValues(alpha: .20),
+                activeTrackColor: p.pink,
+                inactiveTrackColor: p.onPlayer.withValues(alpha: .16),
+                thumbColor: p.onPlayer,
+                overlayColor: p.pink.withValues(alpha: .20),
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
               ),
@@ -378,50 +382,54 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
-  Widget _loopChip(String label, bool active, VoidCallback onTap) => GestureDetector(
+  Widget _loopChip(AppPalette p, String label, bool active, VoidCallback onTap) => GestureDetector(
     onTap: onTap,
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
       decoration: BoxDecoration(
-        gradient: active ? kPinkMint : null,
-        color: active ? null : Colors.white.withValues(alpha: .08),
+        gradient: active ? accentGradient(p) : null,
+        color: active ? null : p.onPlayer.withValues(alpha: .08),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: active ? Colors.transparent : Colors.white.withValues(alpha: .10)),
+        border: Border.all(color: active ? Colors.transparent : p.onPlayer.withValues(alpha: .10)),
       ),
-      child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? kInk : kCream)),
+      child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? _onAccent : p.onPlayer)),
     ),
   );
 
-  Widget _loopChips() => ValueListenableBuilder<Duration?>(
+  Widget _loopChips(AppPalette p) => ValueListenableBuilder<Duration?>(
     valueListenable: _e.loopStart,
     builder: (_, a, _) => ValueListenableBuilder<Duration?>(
       valueListenable: _e.loopEnd,
       builder: (_, b, _) => Row(children: [
-        _loopChip(a == null ? '设 A' : 'A ${formatDuration(a)}', a != null, () {
+        _loopChip(p, a == null ? '设 A' : 'A ${formatDuration(a)}', a != null, () {
           _e.setLoopStart();
           _showControls();
         }),
         const SizedBox(width: 6),
-        _loopChip(b == null ? '设 B' : 'B ${formatDuration(b)}', b != null, () {
+        _loopChip(p, b == null ? '设 B' : 'B ${formatDuration(b)}', b != null, () {
           _markB();
           _showControls();
         }),
         if (a != null && b != null) ...[
           const SizedBox(width: 4),
-          IconButton(onPressed: _e.clearLoop, icon: const Icon(Icons.repeat_rounded, color: kMint, size: 20), tooltip: '清除区间（C）'),
+          IconButton(onPressed: _e.clearLoop, icon: Icon(Icons.repeat_rounded, color: p.mint, size: 20), tooltip: '清除区间（C）'),
         ],
       ]),
     ),
   );
 
-  Widget _menuPill(String text) => Container(
+  Widget _menuPill(AppPalette p, String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    decoration: BoxDecoration(color: Colors.white.withValues(alpha: .08), borderRadius: BorderRadius.circular(999), border: Border.all(color: Colors.white.withValues(alpha: .08))),
-    child: Text(text, style: const TextStyle(color: kCream, fontSize: 12, fontWeight: FontWeight.w600)),
+    decoration: BoxDecoration(
+      color: p.onPlayer.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: p.onPlayer.withValues(alpha: .08)),
+    ),
+    child: Text(text, style: TextStyle(color: p.onPlayer, fontSize: 12, fontWeight: FontWeight.w600)),
   );
 
-  Widget _resolutionMenu() => ValueListenableBuilder<int>(
+  Widget _resolutionMenu(AppPalette p) => ValueListenableBuilder<int>(
     valueListenable: _outH,
     builder: (_, value, _) => PopupMenuButton<int>(
       tooltip: '输出分辨率',
@@ -441,11 +449,11 @@ class _PlayerPageState extends State<PlayerPage> {
                 ]),
               ))
           .toList(),
-      child: _menuPill(outputHeightLabel(value)),
+      child: _menuPill(p, outputHeightLabel(value)),
     ),
   );
 
-  Widget _rateMenu() => ValueListenableBuilder<double>(
+  Widget _rateMenu(AppPalette p) => ValueListenableBuilder<double>(
     valueListenable: _e.rate,
     builder: (_, value, _) => PopupMenuButton<double>(
       tooltip: '倍速',
@@ -464,7 +472,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 ]),
               ))
           .toList(),
-      child: _menuPill('${value}x'),
+      child: _menuPill(p, '${value}x'),
     ),
   );
 }

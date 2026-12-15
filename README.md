@@ -25,7 +25,15 @@
 
 <img src="docs/assets/promo-beats.jpg" alt="宣传片 12 个关键节拍" width="100%"/>
 
-## 🎨 界面也照这套风格重做了
+## 🎨 界面也照这套风格重做了（日间 / 夜间双主题）
+
+<p align="center">
+<img src="docs/assets/icon.png" alt="mpkg Player 应用图标" width="88"/>
+</p>
+
+应用图标换成了这只粉粉的播放小方块（Android 自适应图标 + Windows ico 同步更新，见 `docs/assets/icon.png`）。
+
+**☀️ 日间（宣传片粉绿 Apple 风）**
 
 <p align="center">
 <img src="docs/assets/ui-library.jpg" alt="Android 媒体库：奶油白 → 粉 → 薄荷绿" width="42%"/>
@@ -33,8 +41,17 @@
 <img src="docs/assets/ui-player.jpg" alt="Android 播放页：墨绿底 + 粉薄荷渐变控制条" width="42%"/>
 </p>
 
-- 媒体库：奶油白 / 粉 / 薄荷绿渐变背景，圆角白卡片 + 柔和阴影，粉 → 薄荷渐变进度条
-- 播放页：墨绿深色底 + 半透明圆角控制面板，粉 / 薄荷渐变播放键与 A-B 激活态
+**🌙 夜间（浅蓝 + 浅粉，低亮度，夜里看不刺眼）**
+
+<p align="center">
+<img src="docs/assets/ui-night-library.jpg" alt="Android 媒体库（夜间）：夜蓝底 + 浅蓝浅粉" width="42%"/>
+&nbsp;&nbsp;
+<img src="docs/assets/ui-night-player.jpg" alt="Android 播放页（夜间）：更深的夜蓝底 + 浅蓝→浅粉控制条" width="42%"/>
+</p>
+
+- 媒体库：日间是奶油白 / 粉 / 薄荷绿渐变；夜间换成夜蓝渐变 + 压暗中低亮度文字，卡片变成深蓝玻璃感
+- 播放页：日间墨绿底；夜间压成更深的夜蓝底，播放键 / 进度条 / 激活态换成浅蓝 → 浅粉渐变
+- 切换方式：右上角月亮 / 太阳按钮一键切换，或「设置 → 夜间主题」；选择会记住（`ui.night`）
 - 文案排版也学宣传片：拉开字距的 kicker、大标题「打开。播放。就这么简单。」、pill 标签
 
 > Windows 与 Android 共用同一套 Flutter 主题，两端长得一样好看。配色直接取自宣传片：
@@ -71,7 +88,7 @@
 - 🖥 **输出分辨率 原始 / 1080p / 2K / 4K**：运行时切换，缩的是输出纹理不是解码，弱机友好
 - ⏯ **记得你看到哪**：每 5 秒落盘，退出再进接着看；距结尾 3 秒内算看完，从头播
 - 🔊 **音量 / 静音**、**导出 mp4**（桌面可选保存位置）、**一键导出封包里全部素材**
-- 🌙 深色 Material 3 UI，夜里看也不刺眼
+- 🌙 **日间 / 夜间双主题**：日间是粉绿 Apple 风，夜间切到浅蓝 + 浅粉、整体亮度更低，夜里看片不刺眼（月亮按钮或设置里切换）
 - 🧹 缓存上限 2 GB，按最近访问整组 LRU 淘汰，硬盘不被撑爆
 - 🚫 场景型 mpkg（`scene.json` + 贴图）不做，会明确告诉你"没有可播放的视频轨道"，不糊弄
 
