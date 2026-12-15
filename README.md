@@ -7,7 +7,7 @@
 ![platform](https://img.shields.io/badge/platform-Android%20%7C%20Windows-3DDC97)
 ![flutter](https://img.shields.io/badge/flutter-3.50-02569B)
 ![engine](https://img.shields.io/badge/engine-media__kit%20(libmpv)-orange)
-![release](https://img.shields.io/badge/release-v1.2.0-3DDC97)
+![release](https://img.shields.io/badge/release-v1.3.0-3DDC97)
 ![tests](https://img.shields.io/badge/tests-33%20passed-brightgreen)
 
 [⬇️ 下载体验](https://github.com/Justin-hason/mpkg_player/releases/latest) · [📖 设计与实测](docs/DESIGN.md) · [🧾 重构记录](docs/REFACTOR.md)
@@ -126,14 +126,14 @@
 
 ### Windows（免安装）
 
-1. 去 [Releases](https://github.com/Justin-hason/mpkg_player/releases/latest) 下载 `mpkg_player-1.2.0-windows-x64-portable.zip`
+1. 去 [Releases](https://github.com/Justin-hason/mpkg_player/releases/latest) 下载 `mpkg_player-1.3.0-windows-x64-portable.zip`
 2. 解压，双击 `mpkg_player.exe`
 3. 把 `.mpkg` 拖进窗口，搞定
 4. 想双击直接开？在解压目录运行 `associate_mpkg.ps1`（只写当前用户注册表，无需管理员）
 
 ### Android
 
-1. 下载 `mpkg_player-1.2.0-android-universal.apk` 安装
+1. 下载 `mpkg_player-1.3.0-android-universal.apk` 安装
 2. 右上角 `+` 选文件，或在文件管理器里「用其他应用打开」
 3. 4K 压力大？播放页右下角把输出分辨率点到 2K / 1080p
 
