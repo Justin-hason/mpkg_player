@@ -16,6 +16,30 @@
 
 ---
 
+## 🎬 宣传片里长什么样
+
+<img src="docs/assets/promo-cover.jpg" alt="mpkg Player 80 秒发布片封面：打开。播放。就这么简单。" width="100%"/>
+
+80 秒发布片（1920×1080 / 60fps，粉绿 Apple 风）一口气讲完：**打开 → 本地解包 → 拖动 / 逐帧 / A-B 循环 → 分辨率 → 续播 / 导出 → 双端参数**。
+12 个关键节拍一图流：
+
+<img src="docs/assets/promo-beats.jpg" alt="宣传片 12 个关键节拍" width="100%"/>
+
+## 🎨 界面也照这套风格重做了
+
+<p align="center">
+<img src="docs/assets/ui-library.jpg" alt="Android 媒体库：奶油白 → 粉 → 薄荷绿" width="42%"/>
+&nbsp;&nbsp;
+<img src="docs/assets/ui-player.jpg" alt="Android 播放页：墨绿底 + 粉薄荷渐变控制条" width="42%"/>
+</p>
+
+- 媒体库：奶油白 / 粉 / 薄荷绿渐变背景，圆角白卡片 + 柔和阴影，粉 → 薄荷渐变进度条
+- 播放页：墨绿深色底 + 半透明圆角控制面板，粉 / 薄荷渐变播放键与 A-B 激活态
+- 文案排版也学宣传片：拉开字距的 kicker、大标题「打开。播放。就这么简单。」、pill 标签
+
+> Windows 与 Android 共用同一套 Flutter 主题，两端长得一样好看。配色直接取自宣传片：
+> `#FBF1F0 / #F9F2F2 / #E9F0EB`（浅色）· `#0F1613 / #18211D / #26332D`（墨绿）· `#F29CB4 / #F3B0C4 → #A8E1CF`（粉 → 薄荷）
+
 ## 一场扎心的小剧场 🥲
 
 > 你在 Wallpaper Engine 里刷到一张绝美壁纸，心动，订阅，导出。
@@ -111,7 +135,7 @@ mpkg_player.exe "D:\某处\壁纸.mpkg"
 > `.mpkg` 是盒子，`mp4` 是宝贝，`libmpv` 是放映机。就这。
 
 ```
-lib/                       8 个文件、不到 2000 行
+lib/                       9 个文件、约 2200 行
 ├─ main.dart               入口 + 主题 + 命令行参数
 ├─ core/
 │  ├─ mpkg.dart            PKGM0014 解析 / 路径清洗 / 元数据
@@ -120,6 +144,7 @@ lib/                       8 个文件、不到 2000 行
 │  └─ common.dart          偏好 / 自检 / 打开通道 / 小工具
 ├─ player/engine.dart      libmpv：硬解、预读、逐帧、A-B、纹理
 └─ ui/
+   ├─ style.dart           粉绿 Apple 风设计规范（取自宣传片）
    ├─ library_page.dart    媒体库 + 设置面板
    └─ player_page.dart     播放页
 ```
@@ -130,7 +155,7 @@ lib/                       8 个文件、不到 2000 行
 - 缓存命中：**<1 ms**
 - 测试：**33 个全过**；`flutter analyze` 0 issue
 - 4K60 H.264（3840×2160）实测：`durationMs=10021`、`buffering=false`
-- 重构：16 个文件 → 8 个，3627 行 → 1894 行（-47.8%），功能一个没少
+- 重构：16 个文件 → 9 个（含新增的 `ui/style.dart` 风格规范），全部功能一个没少；宣传片风格 UI 重绘后约 2250 行
 
 > 解码走 GPU 硬解、解包受磁盘带宽限制，"全链路 10 倍"这种话我们不说，实测数据见 [docs/REFACTOR.md](docs/REFACTOR.md)。
 

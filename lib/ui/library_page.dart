@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -11,6 +12,7 @@ import '../core/cache.dart';
 import '../core/common.dart';
 import '../core/library.dart';
 import 'player_page.dart';
+import 'style.dart';
 
 /// 媒体库：导入/拖放 mpkg、封面列表、导出、设置。
 class LibraryPage extends StatefulWidget {
@@ -212,128 +214,212 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _showSettings() => showModalBottomSheet<void>(
     context: context,
-    backgroundColor: const Color(0xFF191C1F),
+    backgroundColor: const Color(0xFFFDF7F7),
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     builder: (_) => _SettingsSheet(cache: widget.cache, settings: widget.settings, onMessage: _toast),
   );
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('mpkg Player'),
-        actions: [
-          IconButton(onPressed: _busy ? null : _pickFiles, icon: const Icon(Icons.add), tooltip: '导入 mpkg'),
-          IconButton(onPressed: _showSettings, icon: const Icon(Icons.tune), tooltip: '设置'),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (_busy) _busyBar(),
-          Expanded(
-            child: DropTarget(
-              onDragEntered: (_) => setState(() => _dragging = true),
-              onDragExited: (_) => setState(() => _dragging = false),
-              onDragDone: (d) async {
-                setState(() => _dragging = false);
-                final files = d.files.length == 1 ? d.files : const <XFile>[];
-                for (final f in d.files) {
-                  final e = await _import(File(f.path));
-                  if (e != null && files.isNotEmpty) await _open(e);
-                }
-              },
-              child: Container(
-                decoration: _dragging ? BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 2)) : null,
-                child: AnimatedBuilder(animation: widget.store, builder: (ctx, _) => widget.store.entries.isEmpty ? _empty() : _list(ctx)),
+    return Container(
+      decoration: const BoxDecoration(gradient: kLightBg),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          toolbarHeight: 66,
+          systemOverlayStyle: SystemUiOverlayStyle.dark,
+          title: Row(children: [
+            const Text('mpkg Player'),
+            const SizedBox(width: 10),
+            Container(width: 6, height: 6, decoration: const BoxDecoration(color: kPink, shape: BoxShape.circle)),
+            const SizedBox(width: 8),
+            const Text('PASTEL EDITION', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, letterSpacing: 2, color: kInkFaint)),
+          ]),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: IconButton.filled(
+                onPressed: _busy ? null : _pickFiles,
+                icon: const Icon(Icons.add, size: 22),
+                tooltip: '导入 mpkg',
+                style: IconButton.styleFrom(backgroundColor: kPinkDeep, foregroundColor: kInk),
               ),
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: IconButton(
+                onPressed: _showSettings,
+                icon: const Icon(Icons.tune, size: 21),
+                tooltip: '设置',
+                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: .62), foregroundColor: kInk),
+              ),
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            if (_busy) _busyBar(),
+            Expanded(
+              child: DropTarget(
+                onDragEntered: (_) => setState(() => _dragging = true),
+                onDragExited: (_) => setState(() => _dragging = false),
+                onDragDone: (d) async {
+                  setState(() => _dragging = false);
+                  final files = d.files.length == 1 ? d.files : const <XFile>[];
+                  for (final f in d.files) {
+                    final e = await _import(File(f.path));
+                    if (e != null && files.isNotEmpty) await _open(e);
+                  }
+                },
+                child: Container(
+                  decoration: _dragging ? BoxDecoration(border: Border.all(color: kPinkDeep, width: 2)) : null,
+                  child: AnimatedBuilder(
+                    animation: widget.store,
+                    builder: (ctx, _) => Column(children: [
+                      _hero(),
+                      Expanded(child: widget.store.entries.isEmpty ? _empty() : _list(ctx)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _busyBar() => Column(children: [
-    LinearProgressIndicator(value: _progress > 0 && _progress < 1 ? _progress : null, minHeight: 3),
-    Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(children: [
-        Expanded(child: Text(_label, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant))),
-        Text('${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%', style: const TextStyle(fontSize: 12)),
+  /// 宣传片式头图区：kicker + 大标题 + 副标题 + pill 标签。
+  Widget _hero() => Padding(
+    padding: const EdgeInsets.fromLTRB(22, 4, 22, 12),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Kicker('THE PLAYER FOR .MPKG'),
+      const SizedBox(height: 10),
+      const Text('打开。播放。', style: TextStyle(color: kInk, fontSize: 40, height: 1.04, fontWeight: FontWeight.w800, letterSpacing: -1.6)),
+      const Text('就这么简单。', style: TextStyle(color: kInkMuted, fontSize: 17, height: 1.5, fontWeight: FontWeight.w500, letterSpacing: .8)),
+      const SizedBox(height: 12),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        const PillTag('拖入'),
+        const PillTag('双击'),
+        const PillTag('即刻开播'),
+        PillTag(Platform.isAndroid ? 'ANDROID' : 'WINDOWS', dot: kMint),
       ]),
-    ),
-  ]);
+    ]),
+  );
+
+  Widget _busyBar() => Padding(
+    padding: const EdgeInsets.fromLTRB(22, 2, 22, 8),
+    child: Row(children: [
+      Expanded(child: Text(_label, style: const TextStyle(fontSize: 12, color: kInkMuted))),
+      const SizedBox(width: 10),
+      SizedBox(width: 110, child: PastelBar(value: _progress > 0 ? _progress : .06, height: 5)),
+      const SizedBox(width: 10),
+      Text('${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%', style: const TextStyle(fontSize: 12, color: kInkMuted, fontWeight: FontWeight.w600)),
+    ]),
+  );
 
   Widget _empty() => Center(
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.movie_outlined, size: 64, color: Theme.of(context).colorScheme.outline),
-      const SizedBox(height: 16),
-      Text('拖入 .mpkg 封包，或点右上角 + 导入', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 8),
-      Text(
-        Platform.isAndroid ? '从文件管理器选择 Wallpaper Engine 导出的 .mpkg' : '支持直接把多个 .mpkg 拖进窗口；双击关联的 .mpkg 也会直接播放',
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .66),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: Colors.white.withValues(alpha: .9)),
+          boxShadow: kSoftShadow,
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 76,
+            height: 76,
+            decoration: const BoxDecoration(gradient: kPinkMintSoft, shape: BoxShape.circle),
+            child: const Icon(Icons.movie_outlined, size: 34, color: kInk),
+          ),
+          const SizedBox(height: 18),
+          const Text('拖入 .mpkg 封包，或点右上角 + 导入', textAlign: TextAlign.center, style: TextStyle(color: kInk, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -.2)),
+          const SizedBox(height: 8),
+          Text(
+            Platform.isAndroid ? '从文件管理器选择 Wallpaper Engine 导出的 .mpkg' : '支持直接把多个 .mpkg 拖进窗口；双击关联的 .mpkg 也会直接播放',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: kInkMuted, fontSize: 12.5, height: 1.6),
+          ),
+        ]),
       ),
-    ]),
+    ),
   );
 
   Widget _list(BuildContext context) {
     // 排序只做一次：之前每个 item 都调 entries（内部排序）是 O(n²logn) 的无谓开销。
     final entries = widget.store.entries;
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+      padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
       itemCount: entries.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (_, i) => _tile(entries[i]),
     );
   }
 
   Widget _tile(LibraryEntry e) {
     final preview = e.previewPath;
-    return Card(
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white.withValues(alpha: .95)),
+        boxShadow: kSoftShadow,
+      ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: _busy ? null : () => _open(e),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Row(children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                width: 96,
-                height: 54,
-                child: preview != null && File(preview).existsSync()
-                    ? Image.file(File(preview), fit: BoxFit.cover, gaplessPlayback: true)
-                    : Container(color: Colors.black26, child: const Icon(Icons.videocam_outlined, color: Colors.white54)),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                const SizedBox(height: 4),
-                Text(
-                  '${(e.videoBytes / 1048576).toStringAsFixed(1)} MB'
-                  '${e.durationMs > 0 ? ' · ${formatDuration(Duration(milliseconds: e.durationMs))}' : ''}'
-                  '${e.lastPositionMs > 3000 ? ' · 已看到 ${formatDuration(Duration(milliseconds: e.lastPositionMs))}' : ''}',
-                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _busy ? null : () => _open(e),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: SizedBox(
+                  width: 104,
+                  height: 60,
+                  child: preview != null && File(preview).existsSync()
+                      ? Image.file(File(preview), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => Container(color: kPinkMintSoft.colors.first, child: const Icon(Icons.videocam_outlined, color: kInkMuted)))
+                      : Container(color: kPinkMintSoft.colors.first, child: const Icon(Icons.videocam_outlined, color: kInkMuted)),
                 ),
-                if (e.durationMs > 0) ...[const SizedBox(height: 6), LinearProgressIndicator(value: e.progressFraction, minHeight: 2)],
-              ]),
-            ),
-            PopupMenuButton<String>(
-              tooltip: '更多',
-              onSelected: (v) => switch (v) { 'open' => _open(e), 'mp4' => _export(e, all: false), 'all' => _export(e, all: true), _ => _remove(e) },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'open', child: Text('播放')),
-                PopupMenuItem(value: 'mp4', child: Text('导出 mp4')),
-                PopupMenuItem(value: 'all', child: Text('导出全部素材')),
-                PopupMenuDivider(),
-                PopupMenuItem(value: 'remove', child: Text('从库中移除')),
-              ],
-            ),
-          ]),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk, fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: -.2)),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${(e.videoBytes / 1048576).toStringAsFixed(1)} MB'
+                    '${e.durationMs > 0 ? ' · ${formatDuration(Duration(milliseconds: e.durationMs))}' : ''}'
+                    '${e.lastPositionMs > 3000 ? ' · 已看到 ${formatDuration(Duration(milliseconds: e.lastPositionMs))}' : ''}',
+                    style: const TextStyle(color: kInkMuted, fontSize: 12),
+                  ),
+                  if (e.durationMs > 0) ...[
+                    const SizedBox(height: 8),
+                    PastelBar(value: e.progressFraction, height: 4, track: kInk.withValues(alpha: .08)),
+                  ],
+                ]),
+              ),
+              PopupMenuButton<String>(
+                tooltip: '更多',
+                icon: const Icon(Icons.more_vert, color: kInkFaint, size: 20),
+                onSelected: (v) => switch (v) { 'open' => _open(e), 'mp4' => _export(e, all: false), 'all' => _export(e, all: true), _ => _remove(e) },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'open', child: Text('播放')),
+                  PopupMenuItem(value: 'mp4', child: Text('导出 mp4')),
+                  PopupMenuItem(value: 'all', child: Text('导出全部素材')),
+                  PopupMenuDivider(),
+                  PopupMenuItem(value: 'remove', child: Text('从库中移除')),
+                ],
+              ),
+            ]),
+          ),
         ),
       ),
     );
@@ -373,10 +459,12 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   Widget build(BuildContext context) {
     final s = _stats;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 28 + MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.fromLTRB(22, 18, 22, 28 + MediaQuery.of(context).viewInsets.bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('播放设置', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        const Kicker('PLAYER SETTINGS'),
         const SizedBox(height: 8),
+        const Text('播放设置', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: kInk, letterSpacing: -.5)),
+        const SizedBox(height: 6),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: widget.settings.hardwareDecoding,
@@ -384,10 +472,10 @@ class _SettingsSheetState extends State<_SettingsSheet> {
             await widget.settings.setHardwareDecoding(v);
             if (mounted) setState(() {});
           },
-          title: const Text('硬件解码（hwdec=auto-safe）'),
-          subtitle: const Text('4K 必开；出现花屏/黑屏时关闭走软解'),
+          title: const Text('硬件解码（hwdec=auto-safe）', style: TextStyle(color: kInk, fontWeight: FontWeight.w600, fontSize: 14)),
+          subtitle: const Text('4K 必开；出现花屏/黑屏时关闭走软解', style: TextStyle(color: kInkMuted, fontSize: 12)),
         ),
-        Text('默认音量 ${widget.settings.volume.toStringAsFixed(0)}', style: const TextStyle(fontSize: 13)),
+        Text('默认音量 ${widget.settings.volume.toStringAsFixed(0)}', style: const TextStyle(fontSize: 13, color: kInkMuted)),
         Slider(
           min: 0,
           max: 100,
@@ -398,15 +486,20 @@ class _SettingsSheetState extends State<_SettingsSheet> {
             if (mounted) setState(() {});
           },
         ),
-        const Divider(height: 24),
-        Text(s == null ? '正在统计缓存…' : '缓存 ${_bytes(s.bytes)} / ${_bytes(s.limitBytes)} · ${s.packages} 个封包', style: const TextStyle(fontSize: 13)),
-        const SizedBox(height: 6),
-        LinearProgressIndicator(value: s?.fraction ?? 0, minHeight: 3),
-        const SizedBox(height: 12),
+        const Divider(height: 26),
+        Text(s == null ? '正在统计缓存…' : '缓存 ${_bytes(s.bytes)} / ${_bytes(s.limitBytes)} · ${s.packages} 个封包', style: const TextStyle(fontSize: 13, color: kInkMuted)),
+        const SizedBox(height: 8),
+        PastelBar(value: s?.fraction ?? 0, height: 5, track: kInk.withValues(alpha: .08)),
+        const SizedBox(height: 14),
         Row(children: [
-          OutlinedButton.icon(onPressed: () => _clean(all: false), icon: const Icon(Icons.cleaning_services_outlined), label: const Text('按上限清理')),
+          OutlinedButton.icon(
+            onPressed: () => _clean(all: false),
+            icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+            label: const Text('按上限清理'),
+            style: OutlinedButton.styleFrom(foregroundColor: kInk, side: BorderSide(color: kInk.withValues(alpha: .14)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999))),
+          ),
           const SizedBox(width: 12),
-          TextButton(onPressed: () => _clean(all: true), child: const Text('清空缓存')),
+          TextButton(onPressed: () => _clean(all: true), child: const Text('清空缓存', style: TextStyle(color: kPinkDeep, fontWeight: FontWeight.w600))),
         ]),
       ]),
     );

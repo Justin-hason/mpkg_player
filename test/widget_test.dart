@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpkg_player/main.dart';
+import 'package:mpkg_player/ui/style.dart';
 import 'package:mpkg_player/core/library.dart';
 import 'package:mpkg_player/core/cache.dart';
 import 'package:mpkg_player/core/common.dart';
@@ -70,7 +71,7 @@ void main() {
     expect(find.text('夜景 4K'), findsOneWidget);
     expect(find.textContaining('3.5 MB'), findsOneWidget);
     expect(find.textContaining('1:00'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(PastelBar), findsOneWidget);
   });
 
   testWidgets('设置面板可以打开并显示硬解开关', (WidgetTester tester) async {

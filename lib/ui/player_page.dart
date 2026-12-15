@@ -7,6 +7,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../core/common.dart';
 import '../core/library.dart';
 import '../player/engine.dart';
+import 'style.dart';
 
 /// 播放页：视频 + 时间轴 + 倍速 + A-B 循环 + 逐帧 + 音量 + 输出分辨率。
 class PlayerPage extends StatefulWidget {
@@ -119,47 +120,54 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Focus(
-        focusNode: _focus,
-        autofocus: true,
-        onKeyEvent: _onKey,
-        child: MouseRegion(
-          onHover: (_) => _showControls(),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              setState(() => _show = !_show);
-              _scheduleHide();
-            },
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Center(child: Video(controller: _e.controller, controls: NoVideoControls, fit: BoxFit.contain)),
-                _topBar(),
-                if (_show) _bottomControls(),
-                ValueListenableBuilder<bool>(
-                  valueListenable: _e.buffering,
-                  builder: (_, b, _) => b && _e.duration.value > Duration.zero
-                      ? const Center(child: SizedBox(width: 42, height: 42, child: CircularProgressIndicator(strokeWidth: 3)))
-                      : const SizedBox.shrink(),
-                ),
-                ValueListenableBuilder<String?>(
-                  valueListenable: _e.error,
-                  builder: (_, msg, _) => msg == null
-                      ? const SizedBox.shrink()
-                      : Align(
-                          alignment: Alignment.topCenter,
-                          child: Container(
-                            margin: const EdgeInsets.only(top: 64),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            decoration: BoxDecoration(color: Colors.red.withValues(alpha: .85), borderRadius: BorderRadius.circular(8)),
-                            child: Text(msg, style: const TextStyle(color: Colors.white)),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: kInkGreen,
+        body: Focus(
+          focusNode: _focus,
+          autofocus: true,
+          onKeyEvent: _onKey,
+          child: MouseRegion(
+            onHover: (_) => _showControls(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                setState(() => _show = !_show);
+                _scheduleHide();
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const DecoratedBox(decoration: BoxDecoration(gradient: kDarkBg)),
+                  Center(child: Video(controller: _e.controller, controls: NoVideoControls, fit: BoxFit.contain)),
+                  _topBar(),
+                  if (_show) _bottomControls(),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _e.buffering,
+                    builder: (_, b, _) => b && _e.duration.value > Duration.zero
+                        ? const Center(child: SizedBox(width: 40, height: 40, child: CircularProgressIndicator(strokeWidth: 3, color: kPink)))
+                        : const SizedBox.shrink(),
+                  ),
+                  ValueListenableBuilder<String?>(
+                    valueListenable: _e.error,
+                    builder: (_, msg, _) => msg == null
+                        ? const SizedBox.shrink()
+                        : Align(
+                            alignment: Alignment.topCenter,
+                            child: Container(
+                              margin: const EdgeInsets.only(top: 64),
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: kPinkDeep.withValues(alpha: .94),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(msg, style: const TextStyle(color: kInk, fontWeight: FontWeight.w600, fontSize: 13)),
+                            ),
                           ),
-                        ),
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -175,23 +183,33 @@ class _PlayerPageState extends State<PlayerPage> {
         opacity: _show ? 1 : 0,
         duration: const Duration(milliseconds: 180),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(8, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(10, 8, 16, 26),
           decoration: const BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xCC000000), Color(0x00000000)]),
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xE00F1613), Color(0x000F1613)]),
           ),
-          child: Row(
-            children: [
-              IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: const Icon(Icons.arrow_back), color: Colors.white, tooltip: '返回媒体库'),
-              Expanded(
-                child: Text(widget.entry.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
-              ),
-              ValueListenableBuilder<Duration>(
-                valueListenable: _e.duration,
-                builder: (_, d, _) => Text('${(widget.entry.videoBytes / 1048576).toStringAsFixed(1)} MB · ${formatDuration(d)}',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
-              ),
-            ],
+          child: SafeArea(
+            bottom: false,
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 21),
+                  color: kCream,
+                  tooltip: '返回媒体库',
+                  style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: .12)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(widget.entry.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: kCream, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -.2)),
+                ),
+                ValueListenableBuilder<Duration>(
+                  valueListenable: _e.duration,
+                  builder: (_, d, _) => Text('${(widget.entry.videoBytes / 1048576).toStringAsFixed(1)} MB · ${formatDuration(d)}',
+                      style: TextStyle(color: kCream.withValues(alpha: .62), fontSize: 12, fontWeight: FontWeight.w500)),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -200,64 +218,77 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Widget _bottomControls() => Align(
     alignment: Alignment.bottomCenter,
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(12, 32, 12, 12),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xE6000000), Color(0x00000000)]),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // 手机竖屏宽度不够：拆两行，避免横向溢出（桌面/平板维持单行）。
-          final compact = constraints.maxWidth < 600;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _timeline(),
-              if (compact) ...[
-                Row(children: [_frameBack(), _playButton(), _frameForward(), const Spacer(), _resolutionMenu(), _rateMenu()]),
-                Row(children: [_muteButton(), Expanded(child: _volumeSlider()), _loopChips()]),
-              ] else
-                Row(
-                  children: [
-                    _frameBack(),
-                    _playButton(),
-                    _frameForward(),
-                    const SizedBox(width: 4),
-                    _muteButton(),
-                    SizedBox(width: 92, child: _volumeSlider()),
-                    const Spacer(),
-                    _loopChips(),
-                    const SizedBox(width: 8),
-                    _resolutionMenu(),
-                    const SizedBox(width: 4),
-                    _rateMenu(),
-                  ],
-                ),
-            ],
-          );
-        },
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(12, 0, 12, 12 + MediaQuery.of(context).padding.bottom),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        decoration: BoxDecoration(
+          color: kInkGreen.withValues(alpha: .74),
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: Colors.white.withValues(alpha: .08)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .32), blurRadius: 26, offset: const Offset(0, 10))],
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // 手机竖屏宽度不够：拆两行，避免横向溢出（桌面/平板维持单行）。
+            final compact = constraints.maxWidth < 600;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _timeline(),
+                if (compact) ...[
+                  Row(children: [_frameBack(), _playButton(), _frameForward(), const Spacer(), _resolutionMenu(), _rateMenu()]),
+                  Row(children: [_muteButton(), Expanded(child: _volumeSlider()), _loopChips()]),
+                ] else
+                  Row(
+                    children: [
+                      _frameBack(),
+                      _playButton(),
+                      _frameForward(),
+                      const SizedBox(width: 4),
+                      _muteButton(),
+                      SizedBox(width: 92, child: _volumeSlider()),
+                      const Spacer(),
+                      _loopChips(),
+                      const SizedBox(width: 8),
+                      _resolutionMenu(),
+                      const SizedBox(width: 4),
+                      _rateMenu(),
+                    ],
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     ),
   );
 
-  Widget _frameBack() => _icon(Icons.first_page, '上一帧（,）', () => _e.frameStep(forward: false));
-  Widget _frameForward() => _icon(Icons.last_page, '下一帧（.）', () => _e.frameStep());
+  Widget _frameBack() => _icon(Icons.first_page_rounded, '上一帧（,）', () => _e.frameStep(forward: false));
+  Widget _frameForward() => _icon(Icons.last_page_rounded, '下一帧（.）', () => _e.frameStep());
   Widget _playButton() => ValueListenableBuilder<bool>(
     valueListenable: _e.playing,
-    builder: (_, p, _) => IconButton(
-      iconSize: 40,
-      onPressed: () {
+    builder: (_, p, _) => GestureDetector(
+      onTap: () {
         _e.playOrPause();
         _showControls();
       },
-      icon: Icon(p ? Icons.pause_circle_filled : Icons.play_circle_filled),
-      color: Colors.white,
-      tooltip: '播放/暂停（空格）',
+      child: Container(
+        width: 54,
+        height: 54,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: kPinkMint,
+          boxShadow: [BoxShadow(color: kPink.withValues(alpha: .45), blurRadius: 18, offset: const Offset(0, 6))],
+        ),
+        child: Icon(p ? Icons.pause_rounded : Icons.play_arrow_rounded, color: kInk, size: 30),
+      ),
     ),
   );
 
   Widget _icon(IconData icon, String tip, VoidCallback onTap) =>
-      IconButton(onPressed: onTap, icon: Icon(icon), color: Colors.white, tooltip: tip);
+      IconButton(onPressed: onTap, icon: Icon(icon), color: kCream.withValues(alpha: .88), tooltip: tip);
 
   Widget _muteButton() => ValueListenableBuilder<double>(
     valueListenable: _e.volume,
@@ -266,23 +297,34 @@ class _PlayerPageState extends State<PlayerPage> {
         _e.toggleMute();
         _showControls();
       },
-      icon: Icon(v <= 0 ? Icons.volume_off : (v < 50 ? Icons.volume_down : Icons.volume_up)),
-      color: Colors.white,
+      icon: Icon(v <= 0 ? Icons.volume_off_rounded : (v < 50 ? Icons.volume_down_rounded : Icons.volume_up_rounded)),
+      color: kCream.withValues(alpha: .88),
       tooltip: '静音（M）',
     ),
   );
 
   Widget _volumeSlider() => ValueListenableBuilder<double>(
     valueListenable: _e.volume,
-    builder: (_, v, _) => Slider(
-      min: 0,
-      max: 100,
-      value: v.clamp(0, 100),
-      onChanged: (x) {
-        _e.setVolume(x);
-        _showControls();
-      },
-      onChangeEnd: (x) => widget.settings.setVolume(x),
+    builder: (_, v, _) => SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 4,
+        activeTrackColor: kPink,
+        inactiveTrackColor: Colors.white.withValues(alpha: .16),
+        thumbColor: kCream,
+        overlayColor: kPink.withValues(alpha: .20),
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+      ),
+      child: Slider(
+        min: 0,
+        max: 100,
+        value: v.clamp(0, 100),
+        onChanged: (x) {
+          _e.setVolume(x);
+          _showControls();
+        },
+        onChangeEnd: (x) => widget.settings.setVolume(x),
+      ),
     ),
   );
 
@@ -293,11 +335,20 @@ class _PlayerPageState extends State<PlayerPage> {
       builder: (_, cur, _) {
         final maxMs = total.inMilliseconds.toDouble().clamp(1.0, double.maxFinite);
         final curMs = (_dragMs ?? cur.inMilliseconds.toDouble()).clamp(0.0, maxMs);
+        final timeStyle = TextStyle(color: kCream.withValues(alpha: .60), fontSize: 12, fontWeight: FontWeight.w500);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SliderTheme(
-              data: SliderTheme.of(context).copyWith(trackHeight: 3, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6), overlayShape: const RoundSliderOverlayShape(overlayRadius: 12)),
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 4,
+                activeTrackColor: kPink,
+                inactiveTrackColor: Colors.white.withValues(alpha: .16),
+                thumbColor: kCream,
+                overlayColor: kPink.withValues(alpha: .20),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              ),
               child: Slider(
                 min: 0,
                 max: maxMs,
@@ -314,11 +365,11 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(children: [
-                Text(formatDuration(Duration(milliseconds: curMs.round())), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                Text(formatDuration(Duration(milliseconds: curMs.round())), style: timeStyle),
                 const Spacer(),
-                Text(formatDuration(total), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                Text(formatDuration(total), style: timeStyle),
               ]),
             ),
           ],
@@ -327,34 +378,47 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
+  Widget _loopChip(String label, bool active, VoidCallback onTap) => GestureDetector(
+    onTap: onTap,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: active ? kPinkMint : null,
+        color: active ? null : Colors.white.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: active ? Colors.transparent : Colors.white.withValues(alpha: .10)),
+      ),
+      child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? kInk : kCream)),
+    ),
+  );
+
   Widget _loopChips() => ValueListenableBuilder<Duration?>(
     valueListenable: _e.loopStart,
     builder: (_, a, _) => ValueListenableBuilder<Duration?>(
       valueListenable: _e.loopEnd,
       builder: (_, b, _) => Row(children: [
-        ActionChip(
-          backgroundColor: a == null ? Colors.white12 : Colors.teal,
-          label: Text(a == null ? '设 A' : 'A ${formatDuration(a)}', style: const TextStyle(fontSize: 12, color: Colors.white)),
-          onPressed: () {
-            _e.setLoopStart();
-            _showControls();
-          },
-        ),
+        _loopChip(a == null ? '设 A' : 'A ${formatDuration(a)}', a != null, () {
+          _e.setLoopStart();
+          _showControls();
+        }),
         const SizedBox(width: 6),
-        ActionChip(
-          backgroundColor: b == null ? Colors.white12 : Colors.teal,
-          label: Text(b == null ? '设 B' : 'B ${formatDuration(b)}', style: const TextStyle(fontSize: 12, color: Colors.white)),
-          onPressed: () {
-            _markB();
-            _showControls();
-          },
-        ),
+        _loopChip(b == null ? '设 B' : 'B ${formatDuration(b)}', b != null, () {
+          _markB();
+          _showControls();
+        }),
         if (a != null && b != null) ...[
-          const SizedBox(width: 6),
-          IconButton(onPressed: _e.clearLoop, icon: const Icon(Icons.repeat, color: Colors.tealAccent), tooltip: '清除区间（C）'),
+          const SizedBox(width: 4),
+          IconButton(onPressed: _e.clearLoop, icon: const Icon(Icons.repeat_rounded, color: kMint, size: 20), tooltip: '清除区间（C）'),
         ],
       ]),
     ),
+  );
+
+  Widget _menuPill(String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    decoration: BoxDecoration(color: Colors.white.withValues(alpha: .08), borderRadius: BorderRadius.circular(999), border: Border.all(color: Colors.white.withValues(alpha: .08))),
+    child: Text(text, style: const TextStyle(color: kCream, fontSize: 12, fontWeight: FontWeight.w600)),
   );
 
   Widget _resolutionMenu() => ValueListenableBuilder<int>(
@@ -377,10 +441,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 ]),
               ))
           .toList(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Text(outputHeightLabel(value), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-      ),
+      child: _menuPill(outputHeightLabel(value)),
     ),
   );
 
@@ -403,10 +464,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 ]),
               ))
           .toList(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Text('${value}x', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-      ),
+      child: _menuPill('${value}x'),
     ),
   );
 }

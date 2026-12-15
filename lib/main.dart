@@ -10,6 +10,7 @@ import 'core/cache.dart';
 import 'core/common.dart';
 import 'core/library.dart';
 import 'ui/library_page.dart';
+import 'ui/style.dart';
 
 /// 入口：args 来自平台（Windows 命令行参数；Android 为空，走 OpenRequestChannel）。
 Future<void> main(List<String> args) async {
@@ -39,7 +40,7 @@ Future<void> main(List<String> args) async {
   runApp(MpkgPlayerApp(store: store, cache: cache, settings: settings, initialMpkgPath: OpenRequestChannel.pathFromArgs(args)));
 }
 
-/// 深色 Material 3 应用外壳。
+/// 应用外壳：粉绿 Apple 风（取色自宣传片 promo/stage/full.css）。
 class MpkgPlayerApp extends StatelessWidget {
   const MpkgPlayerApp({super.key, required this.store, required this.cache, required this.settings, this.initialMpkgPath});
   final LibraryStore store;
@@ -49,26 +50,66 @@ class MpkgPlayerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF3DDC97), brightness: Brightness.dark);
+    final scheme = ColorScheme.fromSeed(seedColor: kPinkDeep, brightness: Brightness.light).copyWith(
+      primary: kPinkDeep,
+      onPrimary: kInk,
+      secondary: kMint,
+      onSecondary: kInk,
+      surface: const Color(0xFFFBF6F6),
+      onSurface: kInk,
+      onSurfaceVariant: kInkMuted,
+      outline: kInkFaint,
+    );
     return MaterialApp(
       title: 'mpkg Player',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: scheme,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF101214),
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: kBlush,
         appBarTheme: AppBarTheme(
-          backgroundColor: const Color(0xFF101214),
+          backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           centerTitle: false,
-          titleTextStyle: TextStyle(color: scheme.onSurface, fontSize: 18, fontWeight: FontWeight.w600),
+          foregroundColor: kInk,
+          titleTextStyle: const TextStyle(color: kInk, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.6),
         ),
-        cardTheme: CardThemeData(color: const Color(0xFF191C1F), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-        dialogTheme: DialogThemeData(backgroundColor: const Color(0xFF191C1F), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-        sliderTheme: SliderThemeData(activeTrackColor: scheme.primary, inactiveTrackColor: scheme.primary.withValues(alpha: .24), thumbColor: scheme.primary),
+        cardTheme: CardThemeData(
+          color: Colors.white.withValues(alpha: .72),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: const Color(0xFFFDF7F7),
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        ),
+        popupMenuTheme: PopupMenuThemeData(
+          color: const Color(0xFFFDF7F7),
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          textStyle: const TextStyle(color: kInk, fontSize: 14, fontWeight: FontWeight.w500),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: kInkGreen2,
+          contentTextStyle: const TextStyle(color: kCream, fontSize: 13),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+        sliderTheme: SliderThemeData(
+          activeTrackColor: kPinkDeep,
+          inactiveTrackColor: kInk.withValues(alpha: .12),
+          thumbColor: kPinkDeep,
+          overlayColor: kPink.withValues(alpha: .18),
+        ),
+        switchTheme: SwitchThemeData(
+          thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? kPinkDeep : kCream),
+          trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? kPink.withValues(alpha: .55) : kInk.withValues(alpha: .12)),
+        ),
+        dividerTheme: DividerThemeData(color: kInk.withValues(alpha: .08)),
       ),
       home: LibraryPage(store: store, cache: cache, settings: settings, initialMpkgPath: initialMpkgPath),
     );
