@@ -102,7 +102,8 @@ class _LibraryPageState extends State<LibraryPage> {
       final result = await widget.cache.prepare(file, onProgress: (v) {
         if (mounted) setState(() => _progress = v);
       });
-      if (!result.fromCache) unawaited(widget.cache.enforceLimit());
+      // 保护刚解出来的这一组：超大单文件可能本身就超过缓存上限。
+      if (!result.fromCache) unawaited(widget.cache.enforceLimit(protectPath: result.videoPath));
       final st = await file.stat();
       final now = DateTime.now().millisecondsSinceEpoch;
       final entry = LibraryEntry(
@@ -133,9 +134,25 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _open(LibraryEntry entry) async {
     _setBusy(true, '准备 ${entry.title}');
     try {
-      final r = await widget.cache.prepare(entry.mpkgFile, onProgress: (v) {
-        if (mounted) setState(() => _progress = v);
-      });
+      PrepareResult r;
+      if (await entry.mpkgFile.exists()) {
+        r = await widget.cache.prepare(entry.mpkgFile, onProgress: (v) {
+          if (mounted) setState(() => _progress = v);
+        });
+      } else {
+        // 原始封包被移动/删除，但缓存里的视频还在：直接用缓存播，不让条目变成死链。
+        final v = File(entry.videoPath);
+        if (await v.exists() && await v.length() > 0) {
+          r = PrepareResult(
+            videoPath: entry.videoPath, title: entry.title, entryNames: const [],
+            videoBytes: entry.videoBytes, previewPath: entry.previewPath,
+          );
+        } else {
+          _setBusy(false);
+          _toast('原始封包已丢失且没有缓存，请重新导入：${p.basename(entry.mpkgPath)}');
+          return;
+        }
+      }
       if (!mounted) return;
       _setBusy(false);
       final refreshed = entry.copyWith(
@@ -159,7 +176,10 @@ class _LibraryPageState extends State<LibraryPage> {
         if (loc == null) return; // 用户取消
         target = loc.path;
       }
-      final docs = await getApplicationDocumentsDirectory();
+      // Android 用应用专属 Downloads（文件管理器可见）；桌面用文档目录。
+      final Directory docs = Platform.isAndroid
+          ? (await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory())
+          : await getApplicationDocumentsDirectory();
       final outDir = Directory(p.join(docs.path, 'mpkg_exports', name))..createSync(recursive: true);
       void progress(double v) {
         if (mounted) setState(() => _progress = v);
@@ -192,10 +212,8 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     if (ok != true) return;
     await widget.store.remove(entry.id);
-    try {
-      final f = File(entry.videoPath);
-      if (await f.exists()) await f.delete();
-    } catch (_) {}
+    // 整组清理缓存（mp4 + 封面 + json），别只删 mp4 留一堆孤儿文件。
+    await widget.cache.deleteGroup(entry.videoPath);
     // Android 导入时复制进 files/mpkg_inbox 的那份副本也一起清掉（原始文件不动）。
     if (entry.mpkgPath.replaceAll('\\', '/').contains('mpkg_inbox')) {
       try {

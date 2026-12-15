@@ -21,7 +21,7 @@ class PlayerPage extends StatefulWidget {
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
-class _PlayerPageState extends State<PlayerPage> {
+class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   late final PlayerEngine _e;
   final FocusNode _focus = FocusNode(debugLabel: 'player');
   final ValueNotifier<int> _outH = ValueNotifier(0);
@@ -29,28 +29,53 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _show = true;
   double? _dragMs;
   int _saved = -1;
+  bool _pausedByLifecycle = false;
 
   @override
   void initState() {
     super.initState();
     _e = PlayerEngine(hardwareDecoding: widget.settings.hardwareDecoding, outputHeight: widget.settings.outputHeight);
     _outH.value = normalizeOutputHeight(widget.settings.outputHeight);
+    WidgetsBinding.instance.addObserver(this);
     _boot();
     _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) => _save());
     _scheduleHide();
   }
 
   Future<void> _boot() async {
-    final ms = widget.entry.lastPositionMs;
-    await _e.open(
-      widget.entry.videoPath,
-      startAt: ms > 3000 ? Duration(milliseconds: ms) : null,
-      initialRate: widget.settings.rate,
-      initialVolume: widget.settings.volume,
-    );
-    if (!mounted) return;
-    _save();
-    await widget.store.touch(widget.entry.id);
+    try {
+      final ms = widget.entry.lastPositionMs;
+      await _e.open(
+        widget.entry.videoPath,
+        startAt: ms > 3000 ? Duration(milliseconds: ms) : null,
+        initialRate: widget.settings.rate,
+        initialVolume: widget.settings.volume,
+      );
+      if (!mounted) return;
+      _save();
+      await widget.store.touch(widget.entry.id);
+    } catch (e) {
+      // 文件损坏 / 编码不支持 / 权限问题：给出明确提示，而不是静默黑屏。
+      if (mounted) {
+        _e.error.value = '打开失败：${e.toString().replaceFirst(RegExp(r'^(MpkgException|Exception): '), '')}';
+      }
+      debugPrint('[mpkg] open failed: $e');
+    }
+  }
+
+  /// 切到后台自动暂停（避免锁屏后还在放声音/耗电），回到前台再继续。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      if (_e.playing.value && !_pausedByLifecycle) {
+        _pausedByLifecycle = true;
+        _e.pause();
+        _save();
+      }
+    } else if (state == AppLifecycleState.resumed && _pausedByLifecycle) {
+      _pausedByLifecycle = false;
+      _e.play();
+    }
   }
 
   void _save() {
@@ -64,6 +89,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _hideTimer?.cancel();
     _saveTimer?.cancel();
     _save();
@@ -158,11 +184,14 @@ class _PlayerPageState extends State<PlayerPage> {
                         ? const SizedBox.shrink()
                         : Align(
                             alignment: Alignment.topCenter,
-                            child: Container(
-                              margin: const EdgeInsets.only(top: 64),
-                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                              decoration: BoxDecoration(color: p.pinkDeep.withValues(alpha: .94), borderRadius: BorderRadius.circular(999)),
-                              child: Text(msg, style: const TextStyle(color: _onAccent, fontWeight: FontWeight.w600, fontSize: 13)),
+                            child: GestureDetector(
+                              onTap: () => _e.error.value = null,
+                              child: Container(
+                                margin: const EdgeInsets.only(top: 64),
+                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                decoration: BoxDecoration(color: p.pinkDeep.withValues(alpha: .94), borderRadius: BorderRadius.circular(999)),
+                                child: Text(msg, style: const TextStyle(color: _onAccent, fontWeight: FontWeight.w600, fontSize: 13)),
+                              ),
                             ),
                           ),
                   ),

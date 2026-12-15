@@ -99,7 +99,11 @@ class MpkgCache {
   }
 
   /// 超过上限时按组（mp4+封面+json）从最久未访问的开始删。
-  Future<int> enforceLimit() async {
+  ///
+  /// 永远保留最近访问的一组（或 [protectPath] 所在的组）：单个 4K 封包解出来的视频
+  /// 可能本身就超过缓存上限（例如 3GB > 2GB），如果按“总量必须低于上限”硬删，
+  /// 刚解出来的视频会被自己删掉，导致播放失败/每次打开都重新解包。
+  Future<int> enforceLimit({String? protectPath}) async {
     if (!await root.exists()) return 0;
     final groups = <String, List<File>>{};
     await for (final e in root.list()) {
@@ -121,9 +125,12 @@ class MpkgCache {
     }
     if (total <= maxCacheBytes) return 0;
     final order = groups.keys.toList()..sort((a, b) => accessed[a]!.compareTo(accessed[b]!));
+    final protect = protectPath != null ? _group(protectPath) : order.last;
     var removed = 0;
+    var remaining = order.length;
     for (final k in order) {
-      if (total <= maxCacheBytes) break;
+      if (total <= maxCacheBytes || remaining <= 1) break;
+      if (k == protect) continue;
       for (final f in groups[k]!) {
         try {
           await f.delete();
@@ -131,8 +138,22 @@ class MpkgCache {
         } catch (_) {}
       }
       total -= sizes[k]!;
+      remaining--;
     }
     return removed;
+  }
+
+  /// 删除某个缓存文件所在的整组文件（mp4 + 封面 + json）。
+  Future<void> deleteGroup(String path) async {
+    if (!await root.exists()) return;
+    final key = _group(path);
+    await for (final e in root.list()) {
+      if (e is File && _group(e.path) == key) {
+        try {
+          await e.delete();
+        } catch (_) {}
+      }
+    }
   }
 
   Future<int> clear() async {

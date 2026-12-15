@@ -172,5 +172,31 @@ void main() {
       expect(await cache.clear(), greaterThan(0));
       expect((await cache.stats()).bytes, 0);
     });
+
+    test('超大单文件不会刚解出来就被上限清理掉', () async {
+      final File file = await writePackage('big.mpkg', <(String, List<int>)>[
+        ('wallpaper.mp4', List<int>.filled(400000, 1)),
+      ]);
+      final MpkgCache cache = MpkgCache(root: Directory('${tempDir.path}/cache'), maxCacheBytes: 100000);
+      final PrepareResult r = await cache.prepare(file);
+      expect(File(r.videoPath).existsSync(), isTrue);
+      // 唯一的组 = 最近访问的组：即使超过上限也要保留，否则播到一半文件就没了。
+      expect(await cache.enforceLimit(), 0);
+      expect(File(r.videoPath).lengthSync(), 400000);
+    });
+
+    test('deleteGroup 整组清理（mp4 + 封面 + json），之后可重新解包', () async {
+      final File file = await writePackage('g.mpkg', <(String, List<int>)>[
+        ('wallpaper.mp4', List<int>.filled(1000, 2)),
+        ('preview.gif', <int>[0x47, 0x49, 0x46]),
+      ]);
+      final MpkgCache cache = MpkgCache(root: Directory('${tempDir.path}/cache'));
+      final PrepareResult r = await cache.prepare(file);
+      await cache.deleteGroup(r.videoPath);
+      expect((await cache.stats()).bytes, 0);
+      final PrepareResult again = await cache.prepare(file);
+      expect(again.fromCache, isFalse);
+      expect(again.videoBytes, 1000);
+    });
   });
 }

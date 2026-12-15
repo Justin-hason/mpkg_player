@@ -91,7 +91,19 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> save() async {
+  Future<void> _saveChain = Future<void>.value();
+
+  /// 串行落盘：进度定时保存、touch、upsert 可能同时触发，共用同一个 `.tmp`
+  /// 并发写会把临时文件写花或 rename 失败，所以排队依次执行。
+  Future<void> save() {
+    final next = _saveChain.then((_) => _write());
+    _saveChain = next.catchError((Object e) {
+      debugPrint('[mpkg] library save failed: $e');
+    });
+    return next;
+  }
+
+  Future<void> _write() async {
     await rootDir.create(recursive: true);
     final tmp = File('${_file.path}.tmp');
     await tmp.writeAsString(json.encode(_entries.map((e) => e.toJson()).toList()));
