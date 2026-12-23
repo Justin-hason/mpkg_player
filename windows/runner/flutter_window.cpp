@@ -28,7 +28,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   // 原生 → Dart：单实例转发（main.cpp 找到已有窗口后发 WM_COPYDATA，这里经通道推给 Dart）。
   open_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      flutter_controller_->engine()->messenger(), "mpkg_player/open",
+      flutter_controller_->engine()->messenger(), "mpkg_unpacker/open",
       &flutter::StandardMethodCodec::GetInstance());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 

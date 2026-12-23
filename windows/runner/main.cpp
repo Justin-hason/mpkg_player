@@ -35,11 +35,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   // ── 单实例：已有实例在跑时，把命令行里的 .mpkg 转交给它（WM_COPYDATA），自己退出 ──
   HANDLE single_mutex =
-      ::CreateMutexW(nullptr, TRUE, L"Local\\mpkg_player_single_instance");
+      ::CreateMutexW(nullptr, TRUE, L"Local\\mpkg_unpacker_single_instance");
   if (single_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND existing = nullptr;
     for (int i = 0; i < 60 && existing == nullptr; ++i) {
-      existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"mpkg Player");
+      existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"mpkg Unpacker");
       if (existing == nullptr) ::Sleep(100);
     }
     if (existing != nullptr) {
@@ -75,7 +75,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"mpkg Player", origin, size)) {
+  if (!window.Create(L"mpkg Unpacker", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mpkg_player/core/mpkg.dart';
+import 'package:mpkg_unpacker/core/mpkg.dart';
 
 /// 按 PKGM0014 布局合成一个测试封包（与 tools/make_mpkg.py 的 pack 一致）。
 Uint8List buildPackage(List<(String, List<int>)> files) {

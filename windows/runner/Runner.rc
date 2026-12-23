@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.mpkg" "\0"
-            VALUE "FileDescription", "mpkg_player" "\0"
+            VALUE "FileDescription", "mpkg_unpacker" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "mpkg_player" "\0"
+            VALUE "InternalName", "mpkg_unpacker" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.mpkg. All rights reserved." "\0"
-            VALUE "OriginalFilename", "mpkg_player.exe" "\0"
-            VALUE "ProductName", "mpkg_player" "\0"
+            VALUE "OriginalFilename", "mpkg_unpacker.exe" "\0"
+            VALUE "ProductName", "mpkg_unpacker" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -1,43 +1,32 @@
-package com.mpkg.mpkg_player
+package com.mpkg.mpkg_unpacker
 
-import android.Manifest
 import android.app.Activity
-import android.content.ContentValues
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.media.MediaScannerConnection
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 /**
- * 处理「用 mpkg Player 打开 .mpkg」与「+ 选择文件」。
+ * 处理「用 mpkg Unpacker 打开 .mpkg」与「+ 选择文件」。
  *
  * Android 给的都是 content:// Uri，Flutter 侧需要真实路径：这里流式复制到应用私有目录
- * files/mpkg_inbox（不用 cache，避免系统清理后媒体库条目失效），再把绝对路径交给 Dart。
+ * files/mpkg_inbox（不用 cache，避免系统清理后记录失效），再把绝对路径交给 Dart。
  *
  * 注意：不用 file_selector 的 openFiles —— 它在 Android 上会把整个选中文件读进
- * Java byte[] 再跨平台通道传来，几百 MB 的 4K 壁纸封包会直接 OOM 闪退。
+ * Java byte[] 再跨平台通道传来，几百 MB 的封包会直接 OOM 闪退。
  */
 class MainActivity : FlutterActivity() {
     private var pendingPath: String? = null
     private var channel: MethodChannel? = null
     private var pendingPickResult: MethodChannel.Result? = null
-    private var pendingGallery: PendingGallery? = null
-
-    private data class PendingGallery(val path: String, val mime: String, val name: String?, val result: MethodChannel.Result)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mpkg_player/open")
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mpkg_unpacker/open")
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 // 冷启动：排队中的路径取一次就清空，避免重复导入。
@@ -47,8 +36,6 @@ class MainActivity : FlutterActivity() {
                 }
                 // 打开系统文档选择器（可多选），流式复制后返回路径列表。
                 "pickMpkg" -> startPick(result)
-                // 导出到系统相册：视频进 Movies/mpkg Player，图片进 Pictures/mpkg Player。
-                "addToGallery" -> startAddToGallery(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -88,98 +75,6 @@ class MainActivity : FlutterActivity() {
         } catch (t: Throwable) {
             pendingPickResult = null
             result.error("no_picker", t.message ?: "无法打开系统文件选择器", null)
-        }
-    }
-
-    /** 把应用目录里的文件写进系统相册（MediaStore）。Android 10+ 无需存储权限；9 及以下先申请。 */
-    private fun startAddToGallery(call: MethodCall, result: MethodChannel.Result) {
-        val path = call.argument<String>("path")
-        val mime = call.argument<String>("mime") ?: "application/octet-stream"
-        val name = call.argument<String>("name")
-        if (path == null || !File(path).exists()) {
-            result.error("args", "要导出的文件不存在", null)
-            return
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            if (pendingGallery != null) {
-                result.error("busy", "已有导出正在进行", null)
-                return
-            }
-            pendingGallery = PendingGallery(path, mime, name, result)
-            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), GALLERY_PERMISSION_REQUEST)
-            return
-        }
-        saveToGalleryAsync(path, mime, name, result)
-    }
-
-    @Deprecated("Android permission callback")
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != GALLERY_PERMISSION_REQUEST) return
-        val pending = pendingGallery ?: return
-        pendingGallery = null
-        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            saveToGalleryAsync(pending.path, pending.mime, pending.name, pending.result)
-        } else {
-            pending.result.error("permission", "没有存储权限，无法保存到相册", null)
-        }
-    }
-
-    private fun saveToGalleryAsync(path: String, mime: String, name: String?, result: MethodChannel.Result) {
-        Thread {
-            val saved = insertToMediaStore(path, mime, name)
-            runOnUiThread {
-                if (saved != null) result.success(saved) else result.error("export", "保存到相册失败", null)
-            }
-        }.start()
-    }
-
-    private fun insertToMediaStore(path: String, mime: String, name: String?): String? {
-        val file = File(path)
-        if (!file.exists()) return null
-        val isVideo = mime.startsWith("video/")
-        val displayName = sanitize(name ?: file.name)
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                    val kind = if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "$kind/$GALLERY_ALBUM")
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-                val collection = if (isVideo) {
-                    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                } else {
-                    MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                }
-                val uri = contentResolver.insert(collection, values) ?: return null
-                try {
-                    contentResolver.openOutputStream(uri)?.use { output ->
-                        file.inputStream().use { input -> input.copyTo(output, 1 shl 20) }
-                    } ?: throw IllegalStateException("openOutputStream returned null")
-                    values.clear()
-                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    contentResolver.update(uri, values, null, null)
-                    uri.toString()
-                } catch (t: Throwable) {
-                    runCatching { contentResolver.delete(uri, null, null) }
-                    throw t
-                }
-            } else {
-                val publicDir = Environment.getExternalStoragePublicDirectory(
-                    if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
-                )
-                val dir = File(publicDir, GALLERY_ALBUM).apply { mkdirs() }
-                val target = uniqueFile(dir, displayName)
-                file.inputStream().use { input -> target.outputStream().use { out -> input.copyTo(out, 1 shl 20) } }
-                MediaScannerConnection.scanFile(this, arrayOf(target.absolutePath), arrayOf(mime), null)
-                target.absolutePath
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "insertToMediaStore failed", t)
-            null
         }
     }
 
@@ -282,8 +177,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val PICK_REQUEST = 4201
-        private const val GALLERY_PERMISSION_REQUEST = 4202
-        private const val GALLERY_ALBUM = "mpkg Player"
         private const val TAG = "mpkg"
     }
 }
