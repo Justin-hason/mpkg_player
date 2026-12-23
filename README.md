@@ -26,6 +26,12 @@
 
 相比播放器版本移除了：media_kit / libmpv 播放内核、2GB 解包缓存、播放进度、播放页、相册导出。安装包更小，也不再把视频解到缓存里。
 
+## 下载（v0.1.0）
+
+- Windows 免安装包：`mpkg_unpacker-0.1.0-windows-x64-portable.zip`（解压后运行 `mpkg_unpacker.exe`）
+- Windows 单文件：`mpkg_unpacker.exe`（运行时需与压缩包内其它文件同目录）
+- Android 通用 APK：`mpkg_unpacker-0.1.0-android-universal.apk`（arm64-v8a / armeabi-v7a / x86_64，Android 7.0 及以上）
+
 ## 界面
 
 <p align="center">
